@@ -452,6 +452,11 @@ textarea {
 }
 
 /* Immersive photo show (startup splash + in-app appreciation) */
+html.photo-show-active,
+html.photo-show-active body {
+  background-color: #07080a;
+  overscroll-behavior: none;
+}
 .photo-show-root {
   height: 100vh;
   height: 100dvh;
@@ -477,25 +482,7 @@ textarea {
 .photo-show-row-right {
   animation: photoShowRowRight var(--row-duration, 70s) linear infinite;
 }
-@keyframes photoShowMainIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-.photo-show-main-slide {
-  animation: photoShowMainIn 1.15s ease-out both;
-  will-change: opacity;
-}
-@keyframes photoShowKenBurns {
-  from { transform: scale(1) translate3d(0, 0, 0); }
-  to { transform: scale(1.07) translate3d(0, -1.2%, 0); }
-}
-.photo-show-kenburns {
-  animation: photoShowKenBurns 8.5s ease-out both;
-  will-change: transform;
-}
 .photo-show-paused .photo-show-row,
-.photo-show-paused .photo-show-main-slide,
-.photo-show-paused .photo-show-kenburns,
 .photo-show-paused .photo-show-reveal,
 .photo-show-paused .photo-show-particle {
   animation-play-state: paused;
@@ -577,8 +564,6 @@ textarea {
   .photo-show-image,
   .photo-show-reveal,
   .photo-show-particle,
-  .photo-show-main-slide,
-  .photo-show-kenburns,
   .animate-fade-in,
   .animate-scale-in,
   .animate-fade-up,
