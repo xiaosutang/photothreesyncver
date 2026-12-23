@@ -1,7 +1,8 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Album, ThemeMode, AlbumShape, Folder, UserProfile, LevelingData, AppBackupData, GridSize, Space, TrashEntry } from '../types';
 import { InfoIcon } from './icons/InfoIcon';
 import AboutModal from './modals/AboutModal';
+import AppreciationOverlay from './AppreciationOverlay';
 import { useLocalStorage } from './hooks/useLocalStorage';
 import { useSessionStorage } from './hooks/useSessionStorage';
 import { getTodayLocalKey } from './utils/date';
@@ -12,6 +13,14 @@ import {
     parseBackupPayload,
     DEFAULT_INTRO_ENABLED,
     DEFAULT_INTRO_DURATION,
+    INTRO_DURATION_MIN,
+    INTRO_DURATION_MAX,
+    DEFAULT_APPRECIATE_DURATION,
+    APPRECIATE_DURATION_MAX,
+    DEFAULT_APPRECIATE_COUNT,
+    APPRECIATE_COUNT_MIN,
+    APPRECIATE_COUNT_MAX,
+    DEFAULT_APPRECIATE_SHOW_TITLE,
 } from './utils/backup';
 import type { CloudSyncApi } from './hooks/useCloudSync';
 import CloudSyncPanel from './CloudSyncPanel';
@@ -101,6 +110,54 @@ const Settings: React.FC<SettingsProps> = ({
     const [fontUrlInput, setFontUrlInput] = useState(customFont);
     const [introEnabled, setIntroEnabled] = useLocalStorage<boolean>(STORAGE_KEYS.introEnabled, DEFAULT_INTRO_ENABLED);
     const [introDuration, setIntroDuration] = useLocalStorage<number>(STORAGE_KEYS.introDuration, DEFAULT_INTRO_DURATION);
+    const [introDurationInput, setIntroDurationInput] = useState(String(introDuration));
+    const [appreciateDuration, setAppreciateDuration] = useLocalStorage<number>(STORAGE_KEYS.appreciateDuration, DEFAULT_APPRECIATE_DURATION);
+    const [appreciateDurationInput, setAppreciateDurationInput] = useState(appreciateDuration === 0 ? '' : String(appreciateDuration));
+    const [appreciateCount, setAppreciateCount] = useLocalStorage<number>(STORAGE_KEYS.appreciateCount, DEFAULT_APPRECIATE_COUNT);
+    const [appreciateCountInput, setAppreciateCountInput] = useState(String(appreciateCount));
+    const [appreciateShowTitle, setAppreciateShowTitle] = useLocalStorage<boolean>(STORAGE_KEYS.appreciateShowTitle, DEFAULT_APPRECIATE_SHOW_TITLE);
+    const [isAppreciating, setIsAppreciating] = useState(false);
+
+    useEffect(() => {
+        setIntroDurationInput(String(introDuration));
+    }, [introDuration]);
+
+    useEffect(() => {
+        setAppreciateDurationInput(appreciateDuration === 0 ? '' : String(appreciateDuration));
+    }, [appreciateDuration]);
+
+    useEffect(() => {
+        setAppreciateCountInput(String(appreciateCount));
+    }, [appreciateCount]);
+
+    const commitIntroDuration = (raw: string) => {
+        const parsed = Number.parseInt(raw, 10);
+        const next = Number.isFinite(parsed)
+            ? Math.min(INTRO_DURATION_MAX, Math.max(INTRO_DURATION_MIN, parsed))
+            : introDuration;
+        setIntroDuration(next);
+        setIntroDurationInput(String(next));
+    };
+
+    const commitAppreciateDuration = (raw: string) => {
+        const parsed = Number.parseInt(raw, 10);
+        if (!Number.isFinite(parsed)) {
+            setAppreciateDurationInput(appreciateDuration === 0 ? '' : String(appreciateDuration));
+            return;
+        }
+        const next = Math.min(APPRECIATE_DURATION_MAX, Math.max(1, parsed));
+        setAppreciateDuration(next);
+        setAppreciateDurationInput(String(next));
+    };
+
+    const commitAppreciateCount = (raw: string) => {
+        const parsed = Number.parseInt(raw, 10);
+        const next = Number.isFinite(parsed)
+            ? Math.min(APPRECIATE_COUNT_MAX, Math.max(APPRECIATE_COUNT_MIN, parsed))
+            : appreciateCount;
+        setAppreciateCount(next);
+        setAppreciateCountInput(String(next));
+    };
 
     // WebDAV states
     const [webdavUrl, setWebdavUrl] = useLocalStorage<string>(STORAGE_KEYS.webdavUrl, '');
@@ -413,7 +470,7 @@ const Settings: React.FC<SettingsProps> = ({
                             <div className="min-w-0">
                                 <p className="text-sm font-medium text-[var(--text-primary)]">启动炫酷动画</p>
                                 <p className="mt-0.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
-                                    打开网页时全屏展示 4 行流动图片；未登录使用随机风景图，已登录且相册有内容时使用相册随机图。图片未加载完成或失败时显示闪烁星星。
+                                    打开网页时全屏展示 6 行分层流动图片；未登录使用随机风景图，已登录且相册有内容时从相册随机取图。图片未加载完成或失败时显示闪烁星星。
                                 </p>
                             </div>
                             <Toggle checked={introEnabled} onChange={() => setIntroEnabled(!introEnabled)} ariaLabel="切换启动炫酷动画" />
@@ -423,24 +480,156 @@ const Settings: React.FC<SettingsProps> = ({
                                 <span className="ui-label !mb-0">展示时长</span>
                                 <span className="text-xs font-semibold text-[var(--text-primary)]">{introDuration} 秒</span>
                             </div>
-                            <div className="grid grid-cols-8 gap-1.5">
-                                {[1, 2, 3, 4, 5, 6, 7, 8].map((seconds) => (
+                            <div className="flex flex-wrap gap-1.5">
+                                {[5, 10, 15, 30, 60].map((seconds) => (
                                     <button
                                         key={seconds}
                                         type="button"
                                         onClick={() => setIntroDuration(seconds)}
-                                        className={`rounded-xl border py-2 text-xs font-medium transition-colors ${
+                                        className={`rounded-xl border px-3 py-2 text-xs font-medium transition-colors ${
                                             introDuration === seconds
                                                 ? 'border-transparent bg-[var(--text-primary)] text-[var(--background)]'
                                                 : 'border-[var(--border)] bg-[var(--background-alt)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                                         }`}
                                     >
-                                        {seconds}
+                                        {seconds} 秒
                                     </button>
                                 ))}
                             </div>
+                            <div className="mt-2.5 flex items-center gap-2">
+                                <label htmlFor="intro-duration-custom" className="text-xs text-[var(--text-secondary)]">自定义</label>
+                                <input
+                                    id="intro-duration-custom"
+                                    type="number"
+                                    min={INTRO_DURATION_MIN}
+                                    max={INTRO_DURATION_MAX}
+                                    value={introDurationInput}
+                                    onChange={(e) => setIntroDurationInput(e.target.value)}
+                                    onBlur={() => commitIntroDuration(introDurationInput)}
+                                    onKeyDown={(e) => { if (e.key === 'Enter') commitIntroDuration(introDurationInput); }}
+                                    className="ui-input !w-24 !py-1.5 !text-xs"
+                                />
+                                <span className="text-xs text-[var(--text-secondary)]">秒（{INTRO_DURATION_MIN}–{INTRO_DURATION_MAX}）</span>
+                            </div>
                             <p className="mt-2 text-[11px] leading-relaxed text-[var(--text-secondary)]">
                                 点击任意处或按 Esc 可提前跳过；系统开启“减少动画”时会自动跳过动画。
+                            </p>
+                        </div>
+                    </div>
+                </section>
+
+                <section>
+                    <h3 className="ui-section-title">沉浸欣赏</h3>
+                    <div className="ui-card divide-y divide-[var(--border)]">
+                        <div className="px-4 py-3.5 sm:px-5">
+                            <div className="mb-2 flex items-center justify-between gap-3">
+                                <span className="ui-label !mb-0">展示时长</span>
+                                <span className="text-xs font-semibold text-[var(--text-primary)]">
+                                    {appreciateDuration === 0 ? '不自动关闭' : `${appreciateDuration} 秒`}
+                                </span>
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                                {[10, 20, 30, 60, 120].map((seconds) => (
+                                    <button
+                                        key={seconds}
+                                        type="button"
+                                        onClick={() => setAppreciateDuration(seconds)}
+                                        className={`rounded-xl border px-3 py-2 text-xs font-medium transition-colors ${
+                                            appreciateDuration === seconds
+                                                ? 'border-transparent bg-[var(--text-primary)] text-[var(--background)]'
+                                                : 'border-[var(--border)] bg-[var(--background-alt)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                                        }`}
+                                    >
+                                        {seconds} 秒
+                                    </button>
+                                ))}
+                                <button
+                                    type="button"
+                                    onClick={() => setAppreciateDuration(0)}
+                                    className={`rounded-xl border px-3 py-2 text-xs font-medium transition-colors ${
+                                        appreciateDuration === 0
+                                            ? 'border-transparent bg-[var(--text-primary)] text-[var(--background)]'
+                                            : 'border-[var(--border)] bg-[var(--background-alt)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                                    }`}
+                                >
+                                    不自动关闭
+                                </button>
+                            </div>
+                            <div className="mt-2.5 flex items-center gap-2">
+                                <label htmlFor="appreciate-duration-custom" className="text-xs text-[var(--text-secondary)]">自定义</label>
+                                <input
+                                    id="appreciate-duration-custom"
+                                    type="number"
+                                    min={1}
+                                    max={APPRECIATE_DURATION_MAX}
+                                    value={appreciateDurationInput}
+                                    onChange={(e) => setAppreciateDurationInput(e.target.value)}
+                                    onBlur={() => commitAppreciateDuration(appreciateDurationInput)}
+                                    onKeyDown={(e) => { if (e.key === 'Enter') commitAppreciateDuration(appreciateDurationInput); }}
+                                    placeholder={appreciateDuration === 0 ? '不自动关闭' : ''}
+                                    className="ui-input !w-24 !py-1.5 !text-xs"
+                                />
+                                <span className="text-xs text-[var(--text-secondary)]">秒（1–{APPRECIATE_DURATION_MAX}）</span>
+                            </div>
+                            <p className="mt-2 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                                这些设置只用于应用内全屏欣赏，不影响启动开屏。
+                            </p>
+                        </div>
+                        <div className="px-4 py-3.5 sm:px-5">
+                            <div className="mb-2 flex items-center justify-between gap-3">
+                                <span className="ui-label !mb-0">随机照片数量</span>
+                                <span className="text-xs font-semibold text-[var(--text-primary)]">{appreciateCount} 张</span>
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                                {[24, 48, 80, 120].map((count) => (
+                                    <button
+                                        key={count}
+                                        type="button"
+                                        onClick={() => setAppreciateCount(count)}
+                                        className={`rounded-xl border px-3 py-2 text-xs font-medium transition-colors ${
+                                            appreciateCount === count
+                                                ? 'border-transparent bg-[var(--text-primary)] text-[var(--background)]'
+                                                : 'border-[var(--border)] bg-[var(--background-alt)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                                        }`}
+                                    >
+                                        {count} 张
+                                    </button>
+                                ))}
+                            </div>
+                            <div className="mt-2.5 flex items-center gap-2">
+                                <label htmlFor="appreciate-count-custom" className="text-xs text-[var(--text-secondary)]">自定义</label>
+                                <input
+                                    id="appreciate-count-custom"
+                                    type="number"
+                                    min={APPRECIATE_COUNT_MIN}
+                                    max={APPRECIATE_COUNT_MAX}
+                                    value={appreciateCountInput}
+                                    onChange={(e) => setAppreciateCountInput(e.target.value)}
+                                    onBlur={() => commitAppreciateCount(appreciateCountInput)}
+                                    onKeyDown={(e) => { if (e.key === 'Enter') commitAppreciateCount(appreciateCountInput); }}
+                                    className="ui-input !w-24 !py-1.5 !text-xs"
+                                />
+                                <span className="text-xs text-[var(--text-secondary)]">张（{APPRECIATE_COUNT_MIN}–{APPRECIATE_COUNT_MAX}）</span>
+                            </div>
+                            <p className="mt-2 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                                从当前账号全部相册图片中随机抽取不重复照片；不足时使用全部图片，没有图片时回退随机风景。
+                            </p>
+                        </div>
+                        <div className="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
+                            <div className="min-w-0">
+                                <p className="text-sm font-medium text-[var(--text-primary)]">中间显示应用大字</p>
+                                <p className="mt-0.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                                    关闭后隐藏中间的“时光集 / REVERIE”，只保留右上角退出按钮和底部进度条。
+                                </p>
+                            </div>
+                            <Toggle checked={appreciateShowTitle} onChange={() => setAppreciateShowTitle(!appreciateShowTitle)} ariaLabel="切换欣赏模式应用大字" />
+                        </div>
+                        <div className="px-4 py-3.5 sm:px-5">
+                            <button type="button" onClick={() => setIsAppreciating(true)} className="ui-btn ui-btn-primary ui-btn-lg w-full">
+                                进入全屏欣赏
+                            </button>
+                            <p className="mt-2 text-center text-[11px] text-[var(--text-secondary)]">
+                                全屏展示随机照片，Esc 或右上角按钮可退出。
                             </p>
                         </div>
                     </div>
@@ -599,6 +788,14 @@ const Settings: React.FC<SettingsProps> = ({
                 </section>
             </div>
             <AboutModal isOpen={isAboutOpen} onClose={() => setAboutOpen(false)} />
+            {isAppreciating && (
+                <AppreciationOverlay
+                    durationSeconds={appreciateDuration === 0 ? null : appreciateDuration}
+                    photoCount={appreciateCount}
+                    showTitle={appreciateShowTitle}
+                    onClose={() => setIsAppreciating(false)}
+                />
+            )}
         </>
     );
 };

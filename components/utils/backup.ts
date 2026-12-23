@@ -49,6 +49,9 @@ const BASE_STORAGE_KEYS = {
   localBackup: 'gallery-sync-last-local-backup',
   introEnabled: 'gallery-intro-enabled',
   introDuration: 'gallery-intro-duration',
+  appreciateDuration: 'gallery-appreciate-duration',
+  appreciateCount: 'gallery-appreciate-count',
+  appreciateShowTitle: 'gallery-appreciate-show-title',
   identity: 'gallery-active-identity',
   accountRegistry: 'gallery-account-registry',
   accountSessions: 'gallery-account-sessions',
@@ -220,7 +223,14 @@ export const DEFAULT_WEBDAV_CONFIG = {
 export const DEFAULT_INTRO_ENABLED = true;
 export const DEFAULT_INTRO_DURATION = 5;
 export const INTRO_DURATION_MIN = 1;
-export const INTRO_DURATION_MAX = 8;
+export const INTRO_DURATION_MAX = 120;
+export const DEFAULT_APPRECIATE_DURATION = 30;
+export const APPRECIATE_DURATION_MIN = 0;
+export const APPRECIATE_DURATION_MAX = 600;
+export const DEFAULT_APPRECIATE_COUNT = 48;
+export const APPRECIATE_COUNT_MIN = 8;
+export const APPRECIATE_COUNT_MAX = 120;
+export const DEFAULT_APPRECIATE_SHOW_TITLE = true;
 
 const GRID_SIZES: GridSize[] = [2, 3, 4, 5];
 
@@ -260,6 +270,20 @@ const normalizeIntroDuration = (raw: unknown, current: unknown): number => {
     ? raw
     : (typeof current === 'number' && Number.isFinite(current) ? current : DEFAULT_INTRO_DURATION);
   return Math.min(INTRO_DURATION_MAX, Math.max(INTRO_DURATION_MIN, Math.round(value)));
+};
+
+const normalizeAppreciateDuration = (raw: unknown, current: unknown): number => {
+  const value = typeof raw === 'number' && Number.isFinite(raw)
+    ? raw
+    : (typeof current === 'number' && Number.isFinite(current) ? current : DEFAULT_APPRECIATE_DURATION);
+  return Math.min(APPRECIATE_DURATION_MAX, Math.max(APPRECIATE_DURATION_MIN, Math.round(value)));
+};
+
+const normalizeAppreciateCount = (raw: unknown, current: unknown): number => {
+  const value = typeof raw === 'number' && Number.isFinite(raw)
+    ? raw
+    : (typeof current === 'number' && Number.isFinite(current) ? current : DEFAULT_APPRECIATE_COUNT);
+  return Math.min(APPRECIATE_COUNT_MAX, Math.max(APPRECIATE_COUNT_MIN, Math.round(value)));
 };
 
 export interface BackupFieldDefinition {
@@ -314,6 +338,9 @@ export const BACKUP_FIELDS: BackupFieldDefinition[] = [
   jsonField<'float' | 'grid'>('spaceLayout', STORAGE_KEYS.spaceLayout, 'float', normalizeSpaceLayout),
   jsonField<boolean>('introEnabled', STORAGE_KEYS.introEnabled, DEFAULT_INTRO_ENABLED, (raw, current) => normalizeBoolean(raw, current, DEFAULT_INTRO_ENABLED)),
   jsonField<number>('introDuration', STORAGE_KEYS.introDuration, DEFAULT_INTRO_DURATION, normalizeIntroDuration),
+  jsonField<number>('appreciateDuration', STORAGE_KEYS.appreciateDuration, DEFAULT_APPRECIATE_DURATION, normalizeAppreciateDuration),
+  jsonField<number>('appreciateCount', STORAGE_KEYS.appreciateCount, DEFAULT_APPRECIATE_COUNT, normalizeAppreciateCount),
+  jsonField<boolean>('appreciateShowTitle', STORAGE_KEYS.appreciateShowTitle, DEFAULT_APPRECIATE_SHOW_TITLE, (raw, current) => normalizeBoolean(raw, current, DEFAULT_APPRECIATE_SHOW_TITLE)),
   jsonField<boolean>(
     'backupIncludeWebdav',
     STORAGE_KEYS.backupIncludeWebdav,
@@ -460,6 +487,13 @@ export const parseBackupPayload = (input: unknown): BackupParseResult => {
     if (typeof record.introDuration === 'number' && Number.isFinite(record.introDuration)) {
       data.introDuration = normalizeIntroDuration(record.introDuration, DEFAULT_INTRO_DURATION);
     }
+    if (typeof record.appreciateDuration === 'number' && Number.isFinite(record.appreciateDuration)) {
+      data.appreciateDuration = normalizeAppreciateDuration(record.appreciateDuration, DEFAULT_APPRECIATE_DURATION);
+    }
+    if (typeof record.appreciateCount === 'number' && Number.isFinite(record.appreciateCount)) {
+      data.appreciateCount = normalizeAppreciateCount(record.appreciateCount, DEFAULT_APPRECIATE_COUNT);
+    }
+    if (typeof record.appreciateShowTitle === 'boolean') data.appreciateShowTitle = record.appreciateShowTitle;
     if (typeof record.backupIncludeWebdav === 'boolean') data.backupIncludeWebdav = record.backupIncludeWebdav;
 
     return { ok: true, data, legacyAlbumsOnly: false };

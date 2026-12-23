@@ -127,6 +127,9 @@ export interface AppBackupData {
     spaceLayout?: 'float' | 'grid';
     introEnabled?: boolean;
     introDuration?: number;
+    appreciateDuration?: number;
+    appreciateCount?: number;
+    appreciateShowTitle?: boolean;
     trash?: TrashEntry[];
     webdav?: {
         url: string;

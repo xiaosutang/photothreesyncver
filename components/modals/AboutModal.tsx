@@ -30,7 +30,7 @@ const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose }) => {
                     <section>
                         <h4 className="ui-section-title !px-0">快速上手指南</h4>
                         <div className="space-y-2.5 rounded-xl bg-[var(--background-alt)] p-4 text-sm leading-relaxed text-[var(--text-primary)]">
-                            <p><strong>1. 开屏动画：</strong>设置中可开关并调整 1–8 秒时长，未登录展示随机风景，已登录展示相册随机图，加载失败会显示闪烁星星。</p>
+                            <p><strong>1. 开屏与欣赏：</strong>设置中可开关开屏并自定义 1–120 秒；「沉浸欣赏」可全屏随机展示相册照片，自定义时长、照片数量与是否显示应用大字。</p>
                             <p><strong>2. 账号隔离：</strong>每个账号拥有独立本地数据空间，可在「我的」页面一键切换、添加账号或切回游客。</p>
                             <p><strong>3. 签到与等级：</strong>每日签到、上传图片都能获得经验值，统计页可查看签到日历与经验记录。</p>
                             <p><strong>4. 独立视图：</strong>每个相册都会记住你为它设置的浏览方式（网格或时间线）和列数。</p>
@@ -60,7 +60,8 @@ const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose }) => {
                                     <ul className="list-inside list-disc space-y-1">
                                         <li>项目更名为「时光集 · Reverie」，重做欢迎/登录/游客入口。</li>
                                         <li>新增本地账号隔离与账号切换、记住账号列表。</li>
-                                        <li>新增开屏动画及开关、时长设置（默认开启 5 秒）。</li>
+                                        <li>开屏动画升级为 6 行分层视差、噪点、星星与展示字体，时长支持 1–120 秒。</li>
+                                        <li>新增「沉浸欣赏」全屏随机照片模式，可自定义时长、照片数量与标题显示。</li>
                                         <li>全局界面重构为 Craft 风格中性色设计系统，保留全部功能。</li>
                                     </ul>
                                 </div>

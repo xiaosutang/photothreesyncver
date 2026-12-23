@@ -4,6 +4,7 @@
 
 :root {
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+  --font-display: "Bodoni 72", "Didot", "Playfair Display", "Iowan Old Style", "Songti SC", "Noto Serif SC", "STSong", "SimSun", Georgia, serif;
   --font-serif: "Iowan Old Style", "Palatino Linotype", "Songti SC", Georgia, serif;
   --radius-sm: 8px;
   --radius-md: 12px;
@@ -442,49 +443,103 @@ textarea {
   to { transform: translate3d(0, -8px, 0); }
 }
 
-/* Splash intro */
-@keyframes splashRowLeft {
+/* Immersive photo show (startup splash + in-app appreciation) */
+@keyframes photoShowRowLeft {
   from { transform: translate3d(0, 0, 0); }
   to { transform: translate3d(-50%, 0, 0); }
 }
-@keyframes splashRowRight {
+@keyframes photoShowRowRight {
   from { transform: translate3d(-50%, 0, 0); }
   to { transform: translate3d(0, 0, 0); }
 }
-.splash-row {
+.photo-show-row {
   display: flex;
   width: max-content;
   will-change: transform;
 }
-.splash-row-left {
-  animation: splashRowLeft var(--row-duration, 60s) linear infinite;
+.photo-show-row-left {
+  animation: photoShowRowLeft var(--row-duration, 70s) linear infinite;
 }
-.splash-row-right {
-  animation: splashRowRight var(--row-duration, 60s) linear infinite;
+.photo-show-row-right {
+  animation: photoShowRowRight var(--row-duration, 70s) linear infinite;
 }
-.splash-paused .splash-row {
+.photo-show-row-back {
+  filter: blur(2.5px) brightness(0.62) saturate(0.85);
+  opacity: 0.5;
+}
+.photo-show-paused .photo-show-row,
+.photo-show-paused .photo-show-progress,
+.photo-show-paused .photo-show-particle {
   animation-play-state: paused;
 }
 @keyframes starTwinkle {
   0%, 100% { opacity: 0.3; transform: scale(0.82) rotate(0deg); }
   50% { opacity: 1; transform: scale(1.1) rotate(10deg); }
 }
-.splash-star {
+.photo-show-star {
   animation: starTwinkle 1.8s ease-in-out infinite;
 }
-@keyframes splashImageIn {
-  from { opacity: 0; transform: scale(1.05); }
+@keyframes photoShowImageIn {
+  from { opacity: 0; transform: scale(1.06); }
   to { opacity: 1; transform: scale(1); }
 }
-.splash-image {
-  animation: splashImageIn 0.5s ease-out both;
+.photo-show-image {
+  animation: photoShowImageIn 0.6s ease-out both;
 }
-@keyframes splashOutro {
+@keyframes photoShowOutro {
   from { opacity: 1; }
   to { opacity: 0; }
 }
-.splash-outro {
-  animation: splashOutro 0.45s ease-out forwards;
+.photo-show-outro {
+  animation: photoShowOutro 0.45s ease-out forwards;
+}
+@keyframes photoShowReveal {
+  from { opacity: 0; transform: translateY(20px); filter: blur(6px); }
+  to { opacity: 1; transform: translateY(0); filter: blur(0); }
+}
+.photo-show-reveal {
+  animation: photoShowReveal 0.95s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes photoShowProgress {
+  from { width: 0%; }
+  to { width: 100%; }
+}
+.photo-show-progress {
+  animation-name: photoShowProgress;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+@keyframes photoShowParticle {
+  0%, 100% { opacity: 0.12; transform: translate3d(0, 0, 0) scale(0.8) rotate(0deg); }
+  50% { opacity: 0.9; transform: translate3d(0, -12px, 0) scale(1.12) rotate(14deg); }
+}
+.photo-show-particle {
+  position: absolute;
+  animation-name: photoShowParticle;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
+}
+.photo-show-grain {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+  background-size: 160px 160px;
+  mix-blend-mode: overlay;
+  opacity: 0.09;
+}
+.photo-show-vignette {
+  background: radial-gradient(ellipse at center, transparent 26%, rgba(0, 0, 0, 0.38) 60%, rgba(0, 0, 0, 0.88) 100%);
+}
+.photo-show-close {
+  position: absolute;
+  top: calc(1.25rem + var(--safe-top));
+  right: 1.25rem;
+  z-index: 30;
+}
+@media (min-width: 640px) {
+  .photo-show-close {
+    top: calc(2rem + var(--safe-top));
+    right: 2rem;
+  }
 }
 
 /* Deluxe mode: subtle neutral glass depth, no gradients or neon glow */
@@ -497,15 +552,21 @@ textarea {
 
 @media (prefers-reduced-motion: reduce) {
   .space-float,
-  .splash-row-left,
-  .splash-row-right,
-  .splash-star,
-  .splash-image,
+  .photo-show-row-left,
+  .photo-show-row-right,
+  .photo-show-star,
+  .photo-show-image,
+  .photo-show-reveal,
+  .photo-show-particle,
+  .photo-show-progress,
   .animate-fade-in,
   .animate-scale-in,
   .animate-fade-up,
   .animate-pulse-slow {
     animation: none !important;
+  }
+  .photo-show-row-back {
+    filter: none;
   }
   .ui-card-interactive,
   .ui-btn,
