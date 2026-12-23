@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Album } from '../types';
 import { STORAGE_KEYS, getActiveIdentity } from './utils/backup';
 import { loadAuth } from './utils/cloud';
+import { isVideoUrl, resolveMediaType } from './utils/media';
 import { CloseIcon } from './icons/CloseIcon';
 
 export interface PhotoShowOverlayProps {
@@ -121,8 +122,7 @@ const collectImageUrls = (raw: string | null): string[] => {
       if (!album || !Array.isArray(album.images)) return;
       album.images.forEach((image) => {
         if (!image || typeof image.url !== 'string' || !image.url.trim()) return;
-        if (image.mediaType === 'video') return;
-        if (/\.(mp4|webm|mov|m3u8)(\?|$)/i.test(image.url)) return;
+        if (image.mediaType === 'video' || resolveMediaType(image) === 'video' || isVideoUrl(image.url)) return;
         urls.push(image.url);
       });
     });

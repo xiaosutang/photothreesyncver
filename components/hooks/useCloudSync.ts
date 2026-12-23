@@ -31,6 +31,7 @@ export interface CloudSyncApi {
   meta: SyncMeta | null;
   status: CloudStatus | null;
   isSyncing: boolean;
+  initialCheckDone: boolean;
   lastCheckedAt: string | null;
   lastError: string;
   notice: string;
@@ -49,6 +50,19 @@ export interface CloudSyncApi {
 
 const getErrorMessage = (error: unknown, fallback: string): string =>
   error instanceof Error && error.message ? error.message : fallback;
+
+const snapshotContent = (snapshot: AppBackupData | null | undefined): string | null => {
+  if (!snapshot) return null;
+  const parsed = parseBackupPayload(snapshot);
+  if (!parsed.ok) return null;
+  return JSON.stringify(parsed.data);
+};
+
+const snapshotsEqual = (left: AppBackupData | null | undefined, right: AppBackupData | null | undefined): boolean => {
+  const leftContent = snapshotContent(left);
+  const rightContent = snapshotContent(right);
+  return leftContent !== null && rightContent !== null && leftContent === rightContent;
+};
 
 const AUTO_CHECK_INTERVAL_MS = 10 * 60 * 1000;
 const PUSH_DEBOUNCE_MS = 300;
@@ -70,6 +84,7 @@ export function useCloudSync(): CloudSyncApi {
   const [meta, setMetaState] = useState<SyncMeta | null>(() => loadSyncMeta());
   const [status, setStatus] = useState<CloudStatus | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [initialCheckDone, setInitialCheckDone] = useState(false);
   const [lastCheckedAt, setLastCheckedAt] = useState<string | null>(null);
   const [lastError, setLastError] = useState('');
   const [notice, setNotice] = useState('');
@@ -221,8 +236,25 @@ export function useCloudSync(): CloudSyncApi {
         serverUpdatedAt?: string | null;
         serverData?: AppBackupData | null;
       };
+      const serverRevision = body.serverRevision ?? 0;
+      if (body.serverData && snapshotsEqual(snapshot, body.serverData)) {
+        updateMeta({
+          userId: current.user.id,
+          baseRevision: serverRevision,
+          dirty: false,
+          lastSyncedAt: new Date().toISOString(),
+        });
+        setStatus({
+          revision: serverRevision,
+          updatedAt: body.serverUpdatedAt ?? null,
+          updatedByDevice: null,
+          hasData: serverRevision > 0,
+        });
+        setLastError('');
+        return 'ok';
+      }
       setConflict({
-        serverRevision: body.serverRevision ?? 0,
+        serverRevision,
         serverUpdatedAt: body.serverUpdatedAt ?? null,
         serverData: body.serverData ?? null,
         localData: snapshot,
@@ -335,11 +367,22 @@ export function useCloudSync(): CloudSyncApi {
         if (st.revision > baseRevision) {
           if (dirty) {
             const lib = await fetchLibrary();
+            const localSnapshot = buildBackupSnapshot({ includeWebdav: true });
+            if (lib.data && snapshotsEqual(localSnapshot, lib.data)) {
+              updateMeta({
+                userId: current.user.id,
+                baseRevision: lib.revision,
+                dirty: false,
+                lastSyncedAt: new Date().toISOString(),
+              });
+              if (!silent) setNotice('本地与云端数据一致，已同步版本信息');
+              return;
+            }
             setConflict({
               serverRevision: st.revision,
               serverUpdatedAt: st.updatedAt,
               serverData: lib.data,
-              localData: buildBackupSnapshot({ includeWebdav: true }),
+              localData: localSnapshot,
               reason: 'check',
             });
             if (!silent) setNotice('云端有新版本，本机也有未同步修改，请选择保留哪一份');
@@ -633,14 +676,15 @@ export function useCloudSync(): CloudSyncApi {
   useEffect(() => {
     const handleLocalChange = (event: Event) => {
       if (applyingRef.current) return;
-      const detail = (event as CustomEvent<{ key?: string }>).detail;
-      if (!detail?.key || !isSyncableStorageKey(detail.key)) return;
+      const detail = (event as CustomEvent<{ key?: string; fromStorage?: boolean }>).detail;
+      if (!detail?.key || detail.fromStorage || !isSyncableStorageKey(detail.key)) return;
       schedulePush();
     };
     const handleStorage = (event: StorageEvent) => {
-      if (applyingRef.current) return;
-      if (!event.key || !isSyncableStorageKey(event.key) || event.newValue === null) return;
-      schedulePush();
+      if (event.key !== STORAGE_KEYS.syncMeta) return;
+      const nextMeta = loadSyncMeta();
+      metaRef.current = nextMeta;
+      setMetaState(nextMeta);
     };
     window.addEventListener('gallery-local-change', handleLocalChange);
     window.addEventListener('storage', handleStorage);
@@ -657,9 +701,11 @@ export function useCloudSync(): CloudSyncApi {
   useEffect(() => {
     if (initialCheckedRef.current) return;
     initialCheckedRef.current = true;
-    if (authRef.current) {
-      void checkCloud(true);
+    if (!authRef.current) {
+      setInitialCheckDone(true);
+      return;
     }
+    void checkCloud(true).finally(() => setInitialCheckDone(true));
   }, [checkCloud]);
 
   useEffect(() => {
@@ -676,6 +722,7 @@ export function useCloudSync(): CloudSyncApi {
     meta,
     status,
     isSyncing,
+    initialCheckDone,
     lastCheckedAt,
     lastError,
     notice,

@@ -2,7 +2,7 @@ import { Image } from '../../types';
 
 export type MediaType = 'image' | 'video';
 
-const VIDEO_EXTENSIONS = ['mp4', 'webm', 'mov', 'm4v', 'ogg'];
+const VIDEO_EXTENSIONS = ['mp4', 'webm', 'mov', 'm4v', 'ogg', 'ogv', 'm3u8', 'avi', 'mkv', 'flv'];
 
 const stripQueryAndHash = (url: string) => url.split('#')[0].split('?')[0].toLowerCase();
 

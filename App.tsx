@@ -86,12 +86,13 @@ const App: React.FC = () => {
     const [searchedImages, setSearchedImages] = useState<Image[]>([]);
     
     useEffect(() => {
+        if (!cloud.initialCheckDone) return;
         setAlbums(prev => {
             const rawAlbums = prev as unknown;
             if (!Array.isArray(rawAlbums)) return prev;
             const normalized = normalizeAlbums(rawAlbums);
-            const rawImageCount = rawAlbums.reduce((total, album) =>
-                total + (album && typeof album === 'object' && Array.isArray((album as any).images) ? (album as any).images.length : 0), 0);
+            if (normalized.length < rawAlbums.length) return prev;
+            const rawImageCount = rawAlbums.reduce<number>((total, album) => total + (Array.isArray((album as Album)?.images) ? (album as Album).images.length : 0), 0);
             const normalizedImageCount = normalized.reduce((total, album) => total + album.images.length, 0);
             if (normalized.length < rawAlbums.length || normalizedImageCount < rawImageCount) return prev;
             return JSON.stringify(normalized) === JSON.stringify(prev) ? prev : normalized;
@@ -120,9 +121,10 @@ const App: React.FC = () => {
             const purged = purgeExpiredTrash(normalized, Date.now()).trash;
             return JSON.stringify(purged) === JSON.stringify(prev) ? prev : purged;
         });
-    }, []);
+    }, [cloud.initialCheckDone]);
 
     useEffect(() => {
+        if (!cloud.initialCheckDone) return;
         const purge = () => {
             setTrash(prev => purgeExpiredTrash(Array.isArray(prev) ? prev : [], Date.now()).trash);
         };
@@ -135,7 +137,7 @@ const App: React.FC = () => {
             window.clearInterval(timer);
             document.removeEventListener('visibilitychange', handleVisibilityChange);
         };
-    }, [setTrash]);
+    }, [setTrash, cloud.initialCheckDone]);
 
     // --- Leveling System Logic ---
     const getTodayString = () => getTodayLocalKey();
@@ -218,11 +220,12 @@ const App: React.FC = () => {
 
     // Daily Login XP Bonus
     useEffect(() => {
+        if (!cloud.initialCheckDone) return;
         const today = getTodayString();
         if (levelingData.lastLoginDate !== today) {
             addXp(10, '每日登录');
         }
-    }, []); // Runs once on app load
+    }, [cloud.initialCheckDone, levelingData.lastLoginDate, addXp]); // Runs once after initial cloud check
 
 
     // Apply custom font globally with high specificity
