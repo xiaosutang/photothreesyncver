@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import type { VercelRequest } from '@vercel/node';
-import type { Sql } from './db';
+import type { Sql } from './db.js';
 
 export const USERNAME_PATTERN = /^[A-Za-z0-9_\-\u4e00-\u9fa5]{2,32}$/;
 export const PASSWORD_MIN_LENGTH = 6;

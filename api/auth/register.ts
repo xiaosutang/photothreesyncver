@@ -6,15 +6,15 @@ import {
   readJsonBody,
   sendError,
   sendJson,
-} from '../../server/http';
-import { getSql } from '../../server/db';
+} from '../../server/http.js';
+import { getSql } from '../../server/db.js';
 import {
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
   USERNAME_PATTERN,
   hashPassword,
   issueTokens,
-} from '../../server/auth';
+} from '../../server/auth.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (handlePreflight(req, res)) return;

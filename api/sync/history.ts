@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { getQueryValue, handlePreflight, methodNotAllowed, sendError, sendJson } from '../../server/http';
-import { getSql } from '../../server/db';
-import { authenticate } from '../../server/auth';
+import { getQueryValue, handlePreflight, methodNotAllowed, sendError, sendJson } from '../../server/http.js';
+import { getSql } from '../../server/db.js';
+import { authenticate } from '../../server/auth.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (handlePreflight(req, res)) return;

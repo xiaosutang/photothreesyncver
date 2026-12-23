@@ -5,9 +5,9 @@ import {
   readJsonBody,
   sendError,
   sendJson,
-} from '../../server/http';
-import { getSql } from '../../server/db';
-import { issueTokens, verifyPassword } from '../../server/auth';
+} from '../../server/http.js';
+import { getSql } from '../../server/db.js';
+import { issueTokens, verifyPassword } from '../../server/auth.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (handlePreflight(req, res)) return;

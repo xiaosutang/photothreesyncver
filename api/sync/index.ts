@@ -5,9 +5,9 @@ import {
   readJsonBody,
   sendError,
   sendJson,
-} from '../../server/http';
-import { HISTORY_LIMIT, getSql } from '../../server/db';
-import { authenticate } from '../../server/auth';
+} from '../../server/http.js';
+import { HISTORY_LIMIT, getSql } from '../../server/db.js';
+import { authenticate } from '../../server/auth.js';
 
 const MAX_PAYLOAD_BYTES = 4 * 1024 * 1024;
 
