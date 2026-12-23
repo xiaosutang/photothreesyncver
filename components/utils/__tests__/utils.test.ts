@@ -1,0 +1,233 @@
+import { describe, expect, it } from 'vitest';
+import type { Image, LevelingData, TrashEntry } from '../../../types';
+import { toLocalDateKey } from '../date';
+import { normalizeAlbums, normalizeImage, normalizeLeveling, normalizeSpaces, normalizeTrash } from '../dataValidation';
+import { applyMediaFilters, defaultMediaFilter } from '../mediaFilter';
+import { calculateLevel } from '../leveling';
+import { calculateCheckinStreaks } from '../streaks';
+import { DEFAULT_SPACES, mergeDefaultSpaces } from '../spaces';
+import { getTrashRemainingDays, purgeExpiredTrash } from '../trash';
+import { isPrivateHost, matchesAllowedHost } from '../../../functions/api/proxy';
+
+const formatLocal = (date: Date): string => {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+};
+
+describe('date utils', () => {
+    it('formats a local date instead of a UTC date', () => {
+        expect(toLocalDateKey(new Date(2026, 11, 9, 1, 30))).toBe('2026-12-09');
+    });
+});
+
+describe('data validation', () => {
+    it('repairs albums and images with defaults', () => {
+        const albums = normalizeAlbums([
+            {
+                name: '旅行',
+                images: [{ url: 'https://example.com/a.jpg', tags: [' 海边 ', ''] }],
+            },
+        ]);
+
+        expect(albums).toHaveLength(1);
+        expect(albums[0].id).toBeTruthy();
+        expect(albums[0].images).toHaveLength(1);
+        expect(albums[0].images[0].mediaType).toBe('image');
+        expect(albums[0].images[0].tags).toEqual(['海边']);
+    });
+
+    it('drops images without a URL instead of keeping broken entries', () => {
+        const albums = normalizeAlbums([{ name: '空', images: [{ title: 'no url' }] }]);
+        expect(albums[0].images).toHaveLength(0);
+    });
+
+    it('migrates the legacy check-in date field', () => {
+        const fallback: LevelingData = {
+            totalXp: 0,
+            checkInHistory: [],
+            lastLoginDate: null,
+            dailyXpGained: 0,
+            xpHistory: [],
+        };
+        const leveling = normalizeLeveling({ totalXp: 12, lastCheckInDate: '2026-12-08' }, fallback);
+
+        expect(leveling.totalXp).toBe(12);
+        expect(leveling.checkInHistory).toEqual(['2026-12-08']);
+    });
+});
+
+describe('media filters', () => {
+    const images: Image[] = [
+        {
+            id: 'image-1',
+            url: 'https://example.com/a.jpg',
+            title: '海边',
+            description: '',
+            dateAdded: new Date(2026, 11, 9, 1, 30).toISOString(),
+            tags: ['Fun'],
+        },
+        {
+            id: 'image-2',
+            url: 'https://example.com/b.mp4',
+            title: '视频',
+            description: '',
+            dateAdded: new Date(2026, 11, 10, 12, 0).toISOString(),
+            mediaType: 'video',
+            tags: ['work'],
+        },
+        {
+            id: 'image-3',
+            url: 'https://example.com/c.jpg',
+            title: '又开心又工作',
+            description: '',
+            dateAdded: new Date(2026, 11, 11, 12, 0).toISOString(),
+            tags: ['Fun', 'work'],
+        },
+    ];
+
+    it('filters by media type', () => {
+        expect(applyMediaFilters(images, { ...defaultMediaFilter, type: 'video' })).toHaveLength(1);
+    });
+
+    it('filters by a single legacy tag case-insensitively', () => {
+        expect(applyMediaFilters(images, { ...defaultMediaFilter, selectedTag: 'fun' }).map(img => img.id))
+            .toEqual(['image-1', 'image-3']);
+    });
+
+    it('requires every selected tag (AND)', () => {
+        expect(applyMediaFilters(images, { ...defaultMediaFilter, selectedTags: ['fun', 'work'] }).map(img => img.id))
+            .toEqual(['image-3']);
+    });
+
+    it('treats an empty selectedTags list as no tag filter', () => {
+        expect(applyMediaFilters(images, { ...defaultMediaFilter, selectedTags: [] })).toHaveLength(3);
+    });
+
+    it('filters by local single date', () => {
+        expect(applyMediaFilters(images, { ...defaultMediaFilter, dateMode: 'single', dateSingle: '2026-12-09' })).toHaveLength(1);
+    });
+});
+
+describe('leveling', () => {
+    it('reaches level 2 at 10 XP', () => {
+        expect(calculateLevel(0).level).toBe(1);
+        expect(calculateLevel(10).level).toBe(2);
+    });
+});
+
+describe('check-in streaks', () => {
+    it('counts consecutive days ending today', () => {
+        const today = new Date();
+        const yesterday = new Date();
+        yesterday.setDate(yesterday.getDate() - 1);
+
+        const result = calculateCheckinStreaks([formatLocal(today), formatLocal(yesterday)]);
+        expect(result.total).toBe(2);
+        expect(result.consecutive).toBe(2);
+    });
+});
+
+describe('proxy host guard', () => {
+    it('does not treat normal fc/fd domains as private', () => {
+        expect(isPrivateHost('fc2.com')).toBe(false);
+        expect(isPrivateHost('fd.example.com')).toBe(false);
+    });
+
+    it('blocks localhost, private IPv4 and private IPv6', () => {
+        expect(isPrivateHost('localhost')).toBe(true);
+        expect(isPrivateHost('127.0.0.1')).toBe(true);
+        expect(isPrivateHost('10.0.0.5')).toBe(true);
+        expect(isPrivateHost('172.20.1.1')).toBe(true);
+        expect(isPrivateHost('192.168.1.1')).toBe(true);
+        expect(isPrivateHost('::1')).toBe(true);
+        expect(isPrivateHost('[::1]')).toBe(true);
+        expect(isPrivateHost('fd00::1')).toBe(true);
+        expect(isPrivateHost('fe80::1')).toBe(true);
+    });
+
+    it('matches exact hosts and wildcard subdomains after normalization', () => {
+        expect(matchesAllowedHost('dav.jianguoyun.com', ['dav.jianguoyun.com'])).toBe(true);
+        expect(matchesAllowedHost('a.example.com', ['*.example.com'])).toBe(true);
+        expect(matchesAllowedHost('example.com', ['*.example.com'])).toBe(false);
+        expect(matchesAllowedHost('[::1]', ['::1'])).toBe(true);
+    });
+});
+
+describe('trash', () => {
+    const now = new Date('2026-12-09T12:00:00.000Z').getTime();
+    const day = 24 * 60 * 60 * 1000;
+    const makeImageEntry = (id: string, deletedAt: string): TrashEntry => ({
+        id,
+        type: 'image',
+        deletedAt,
+        albumId: 'album-1',
+        albumName: '相册',
+        image: {
+            id: `image-${id}`,
+            url: 'https://example.com/a.jpg',
+            title: '',
+            description: '',
+            dateAdded: new Date(now).toISOString(),
+        },
+    });
+
+    it('purges entries older than 30 days and keeps recent ones', () => {
+        const oldEntry = makeImageEntry('old', new Date(now - 31 * day).toISOString());
+        const recentEntry = makeImageEntry('recent', new Date(now - 10 * day).toISOString());
+
+        const result = purgeExpiredTrash([oldEntry, recentEntry], now);
+
+        expect(result.removed).toBe(1);
+        expect(result.trash.map(entry => entry.id)).toEqual(['recent']);
+        expect(getTrashRemainingDays(recentEntry, now)).toBe(20);
+    });
+
+    it('normalizes album and image trash entries and drops invalid ones', () => {
+        const entries = normalizeTrash([
+            {
+                id: 't-album',
+                type: 'album',
+                deletedAt: '2026-12-01T00:00:00.000Z',
+                album: { name: '旅行', images: [{ url: 'https://example.com/a.jpg' }] },
+            },
+            {
+                id: 't-image',
+                type: 'image',
+                deletedAt: '2026-12-02T00:00:00.000Z',
+                albumId: 'album-1',
+                albumName: '旅行',
+                image: { url: 'https://example.com/b.jpg', tags: ['开心'] },
+            },
+            { id: 'bad', type: 'unknown' },
+        ]);
+
+        expect(entries).toHaveLength(2);
+        expect(entries[0].type).toBe('album');
+        expect(entries[1].type).toBe('image');
+    });
+});
+
+describe('spaces', () => {
+    it('normalizes and deduplicates space ids on images', () => {
+        const image = normalizeImage({
+            url: 'https://example.com/a.jpg',
+            spaceIds: ['space-cp', ' space-cp ', '', 'space-scenes'],
+        }, 0);
+        expect(image?.spaceIds).toEqual(['space-cp', 'space-scenes']);
+    });
+
+    it('normalizes custom spaces and merges the six system spaces', () => {
+        const custom = normalizeSpaces([{
+            id: 'space-custom',
+            name: '自定义',
+            description: '测试',
+            accent: '#123456',
+        }]);
+        const merged = mergeDefaultSpaces(custom);
+        expect(merged).toHaveLength(DEFAULT_SPACES.length + 1);
+        expect(merged.find(space => space.id === 'space-custom')?.name).toBe('自定义');
+        expect(merged.find(space => space.id === 'space-favorites')?.isSystem).toBe(true);
+    });
+});

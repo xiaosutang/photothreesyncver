@@ -1,0 +1,65 @@
+import type { VercelRequest, VercelResponse } from '@vercel/node';
+import {
+  handlePreflight,
+  isUniqueViolation,
+  methodNotAllowed,
+  readJsonBody,
+  sendError,
+  sendJson,
+} from '../../server/http';
+import { getSql } from '../../server/db';
+import {
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+  USERNAME_PATTERN,
+  hashPassword,
+  issueTokens,
+} from '../../server/auth';
+
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (handlePreflight(req, res)) return;
+  if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
+
+  const body = readJsonBody(req);
+  const username = typeof body.username === 'string' ? body.username.trim() : '';
+  const password = typeof body.password === 'string' ? body.password : '';
+  const deviceId = typeof body.deviceId === 'string' ? body.deviceId.slice(0, 128) : null;
+
+  if (!USERNAME_PATTERN.test(username)) {
+    return sendError(res, 400, '用户名需为 2-32 位字母、数字、下划线、短横线或中文');
+  }
+  if (password.length < PASSWORD_MIN_LENGTH || password.length > PASSWORD_MAX_LENGTH) {
+    return sendError(res, 400, `密码长度需为 ${PASSWORD_MIN_LENGTH}-${PASSWORD_MAX_LENGTH} 位`);
+  }
+
+  try {
+    const sql = getSql();
+    const passwordHash = hashPassword(password);
+    const rows = await sql`
+      with new_user as (
+        insert into users (username, username_lower, password_hash)
+        values (${username}, ${username.toLowerCase()}, ${passwordHash})
+        returning id, username
+      ),
+      new_library as (
+        insert into libraries (user_id, data, revision)
+        select id, '{}'::jsonb, 0 from new_user
+      )
+      select id, username from new_user
+    `;
+    const user = rows[0] as { id: string; username: string } | undefined;
+    if (!user) throw new Error('Failed to create user');
+
+    const tokens = await issueTokens(sql, user.id, deviceId);
+    return sendJson(res, 201, {
+      user: { id: user.id, username: user.username },
+      ...tokens,
+    });
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      return sendError(res, 409, '用户名已被注册', 'USERNAME_TAKEN');
+    }
+    console.error('register failed', error);
+    return sendError(res, 500, '注册失败，请稍后再试');
+  }
+}

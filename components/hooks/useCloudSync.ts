@@ -1,0 +1,645 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { AppBackupData } from '../../types';
+import {
+  applyBackupSnapshot,
+  buildBackupSnapshot,
+  hasLocalLibraryData,
+  isSyncableStorageKey,
+  parseBackupPayload,
+  STORAGE_KEYS,
+} from '../utils/backup';
+import {
+  ApiError,
+  apiFetch,
+  getOrCreateDeviceId,
+  loadAuth,
+  loadSyncMeta,
+  readError,
+  saveAuth,
+  saveSyncMeta,
+  type AuthState,
+  type AuthUser,
+  type CloudLibrary,
+  type CloudStatus,
+  type SyncConflict,
+  type SyncMeta,
+} from '../utils/cloud';
+
+export interface CloudSyncApi {
+  auth: AuthState | null;
+  meta: SyncMeta | null;
+  status: CloudStatus | null;
+  isSyncing: boolean;
+  lastError: string;
+  notice: string;
+  conflict: SyncConflict | null;
+  deviceId: string;
+  register: (username: string, password: string) => Promise<boolean>;
+  login: (username: string, password: string) => Promise<boolean>;
+  logout: () => Promise<void>;
+  pushNow: () => Promise<boolean>;
+  checkCloud: (silent?: boolean) => Promise<void>;
+  importBackupAndPush: (raw: unknown) => Promise<boolean>;
+  resolveConflict: (strategy: 'cloud' | 'local') => Promise<void>;
+  dismissConflict: () => void;
+  clearMessages: () => void;
+}
+
+const getErrorMessage = (error: unknown, fallback: string): string =>
+  error instanceof Error && error.message ? error.message : fallback;
+
+const saveLocalBackup = (): void => {
+  try {
+    window.localStorage.setItem(
+      STORAGE_KEYS.localBackup,
+      JSON.stringify(buildBackupSnapshot({ includeWebdav: true }))
+    );
+  } catch (error) {
+    console.error('Failed to keep local backup before overwriting', error);
+  }
+};
+
+export function useCloudSync(): CloudSyncApi {
+  const [auth, setAuth] = useState<AuthState | null>(() => loadAuth());
+  const [meta, setMetaState] = useState<SyncMeta | null>(() => loadSyncMeta());
+  const [status, setStatus] = useState<CloudStatus | null>(null);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [lastError, setLastError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [conflict, setConflict] = useState<SyncConflict | null>(null);
+
+  const deviceId = useMemo(() => getOrCreateDeviceId(), []);
+  const authRef = useRef<AuthState | null>(auth);
+  const metaRef = useRef<SyncMeta | null>(meta);
+  const conflictRef = useRef<SyncConflict | null>(conflict);
+  const busyRef = useRef(false);
+  const applyingRef = useRef(false);
+  const pushTimerRef = useRef<number | null>(null);
+  const initialCheckedRef = useRef(false);
+  const lastAutoCheckRef = useRef(0);
+
+  authRef.current = auth;
+  metaRef.current = meta;
+  conflictRef.current = conflict;
+
+  const updateAuth = useCallback((next: AuthState | null) => {
+    authRef.current = next;
+    saveAuth(next);
+    setAuth(next);
+  }, []);
+
+  const updateMeta = useCallback((next: SyncMeta | null) => {
+    metaRef.current = next;
+    saveSyncMeta(next);
+    setMetaState(next);
+  }, []);
+
+  const refreshAuth = useCallback(async (): Promise<AuthState | null> => {
+    const current = authRef.current;
+    if (!current?.refreshToken) return null;
+    try {
+      const res = await apiFetch('/api/auth/refresh', {
+        method: 'POST',
+        body: JSON.stringify({ refreshToken: current.refreshToken, deviceId }),
+      });
+      if (!res.ok) {
+        if (res.status === 401 || res.status === 403) {
+          updateAuth(null);
+          updateMeta(null);
+        }
+        return null;
+      }
+      const body = await res.json() as { user: AuthUser; accessToken: string; refreshToken: string };
+      const next: AuthState = {
+        user: body.user,
+        accessToken: body.accessToken,
+        refreshToken: body.refreshToken,
+      };
+      updateAuth(next);
+      return next;
+    } catch {
+      return null;
+    }
+  }, [deviceId, updateAuth, updateMeta]);
+
+  const authedFetch = useCallback(async (path: string, init: RequestInit = {}): Promise<Response> => {
+    const current = authRef.current;
+    if (!current) throw new ApiError('请先登录', 401, 'UNAUTHORIZED');
+    const headers = new Headers(init.headers);
+    headers.set('Authorization', `Bearer ${current.accessToken}`);
+    let res = await apiFetch(path, { ...init, headers });
+    if (res.status === 401) {
+      const refreshed = await refreshAuth();
+      if (!refreshed) throw new ApiError('登录已过期，请重新登录', 401, 'UNAUTHORIZED');
+      const retryHeaders = new Headers(init.headers);
+      retryHeaders.set('Authorization', `Bearer ${refreshed.accessToken}`);
+      res = await apiFetch(path, { ...init, headers: retryHeaders });
+    }
+    return res;
+  }, [refreshAuth]);
+
+  const withBusy = useCallback(async <T,>(task: () => Promise<T>): Promise<T | undefined> => {
+    if (busyRef.current) return undefined;
+    busyRef.current = true;
+    setIsSyncing(true);
+    try {
+      return await task();
+    } finally {
+      busyRef.current = false;
+      setIsSyncing(false);
+    }
+  }, []);
+
+  const doPushSnapshot = useCallback(async (
+    snapshot: AppBackupData,
+    baseRevision: number
+  ): Promise<'ok' | 'conflict' | 'error'> => {
+    const current = authRef.current;
+    if (!current) return 'error';
+    const res = await authedFetch('/api/sync', {
+      method: 'PUT',
+      body: JSON.stringify({ baseRevision, data: snapshot, deviceId }),
+    });
+
+    if (res.status === 409) {
+      const body = await res.json() as {
+        serverRevision?: number;
+        serverUpdatedAt?: string | null;
+        serverData?: AppBackupData | null;
+      };
+      setConflict({
+        serverRevision: body.serverRevision ?? 0,
+        serverUpdatedAt: body.serverUpdatedAt ?? null,
+        serverData: body.serverData ?? null,
+        localData: snapshot,
+        reason: 'push',
+      });
+      return 'conflict';
+    }
+
+    if (!res.ok) {
+      const error = await readError(res, '上传云端数据失败');
+      setLastError(error.message);
+      return 'error';
+    }
+
+    const body = await res.json() as { revision: number; updatedAt: string };
+    updateMeta({
+      userId: current.user.id,
+      baseRevision: body.revision,
+      dirty: false,
+      lastSyncedAt: new Date().toISOString(),
+    });
+    setStatus({
+      revision: body.revision,
+      updatedAt: body.updatedAt,
+      updatedByDevice: deviceId,
+      hasData: body.revision > 0,
+    });
+    setLastError('');
+    return 'ok';
+  }, [authedFetch, deviceId, updateMeta]);
+
+  const doPush = useCallback(async (
+    snapshot?: AppBackupData,
+    baseRevisionOverride?: number
+  ): Promise<'ok' | 'conflict' | 'error'> => {
+    const current = authRef.current;
+    if (!current) return 'error';
+    const localMeta = metaRef.current;
+    const baseRevision = baseRevisionOverride !== undefined
+      ? baseRevisionOverride
+      : (localMeta && localMeta.userId === current.user.id ? localMeta.baseRevision : 0);
+    const payload = snapshot ?? buildBackupSnapshot({ includeWebdav: true });
+    return doPushSnapshot(payload, baseRevision);
+  }, [doPushSnapshot]);
+
+  const pushNow = useCallback(async (): Promise<boolean> => {
+    if (!authRef.current) {
+      setLastError('请先登录');
+      return false;
+    }
+    const result = await withBusy(async () => {
+      try {
+        return await doPush();
+      } catch (error) {
+        setLastError(getErrorMessage(error, '同步失败'));
+        return 'error' as const;
+      }
+    });
+    return result === 'ok';
+  }, [doPush, withBusy]);
+
+  const fetchLibrary = useCallback(async (): Promise<CloudLibrary> => {
+    const res = await authedFetch('/api/sync');
+    if (!res.ok) throw await readError(res, '读取云端数据失败');
+    return await res.json() as CloudLibrary;
+  }, [authedFetch]);
+
+  const applyCloudData = useCallback(async (serverRevision: number, data: AppBackupData): Promise<void> => {
+    const current = authRef.current;
+    if (!current) throw new ApiError('请先登录', 401, 'UNAUTHORIZED');
+    const parsed = parseBackupPayload(data);
+    if (!parsed.ok) throw new Error(`云端数据格式异常：${'error' in parsed ? parsed.error : '格式错误'}`);
+    saveLocalBackup();
+    applyingRef.current = true;
+    applyBackupSnapshot(parsed.data);
+    updateMeta({
+      userId: current.user.id,
+      baseRevision: serverRevision,
+      dirty: false,
+      lastSyncedAt: new Date().toISOString(),
+    });
+    window.location.reload();
+  }, [updateMeta]);
+
+  const checkCloud = useCallback(async (silent = false): Promise<void> => {
+    if (!authRef.current) {
+      if (!silent) setLastError('请先登录');
+      return;
+    }
+    await withBusy(async () => {
+      if (!silent) {
+        setLastError('');
+        setNotice('');
+      }
+      try {
+        const res = await authedFetch('/api/sync/status');
+        if (!res.ok) throw await readError(res, '检查云端状态失败');
+        const st = await res.json() as CloudStatus;
+        setStatus(st);
+
+        const current = authRef.current;
+        if (!current) return;
+        const localMeta = metaRef.current;
+        const sameUser = !!localMeta && localMeta.userId === current.user.id;
+        const baseRevision = sameUser ? localMeta.baseRevision : 0;
+        const dirty = sameUser ? localMeta.dirty : false;
+
+        if (st.revision > baseRevision) {
+          if (dirty) {
+            const lib = await fetchLibrary();
+            setConflict({
+              serverRevision: st.revision,
+              serverUpdatedAt: st.updatedAt,
+              serverData: lib.data,
+              localData: buildBackupSnapshot({ includeWebdav: true }),
+              reason: 'check',
+            });
+            if (!silent) setNotice('云端有新版本，本机也有未同步修改，请选择保留哪一份');
+            return;
+          }
+          const lib = await fetchLibrary();
+          if (lib.data) {
+            await applyCloudData(lib.revision, lib.data);
+            return;
+          }
+          if (!silent) setNotice(`云端已是最新（版本 r${st.revision}）`);
+          return;
+        }
+
+        if (st.revision === baseRevision) {
+          if (dirty) {
+            const result = await doPush();
+            if (result === 'ok' && !silent) setNotice('本机修改已上传，云端已是最新');
+            return;
+          }
+          if (!silent) setNotice(`云端已是最新（版本 r${st.revision}）`);
+          return;
+        }
+
+        if (dirty) {
+          const result = await doPush();
+          if (result === 'ok' && !silent) setNotice('已重新同步到云端');
+        }
+      } catch (error) {
+        if (!silent) setLastError(getErrorMessage(error, '检查云端更新失败'));
+      }
+    });
+  }, [applyCloudData, authedFetch, doPush, fetchLibrary, withBusy]);
+
+  const syncAfterLogin = useCallback(async (): Promise<void> => {
+    const res = await authedFetch('/api/sync/status');
+    if (!res.ok) throw await readError(res, '检查云端状态失败');
+    const st = await res.json() as CloudStatus;
+    setStatus(st);
+    const current = authRef.current;
+    if (!current) return;
+
+    if (st.revision === 0) {
+      if (hasLocalLibraryData()) {
+        const shouldUpload = window.confirm('云端还没有数据，是否将本机现有数据上传到云端？');
+        if (shouldUpload) {
+          updateMeta({ userId: current.user.id, baseRevision: 0, dirty: true, lastSyncedAt: null });
+          const snapshot = buildBackupSnapshot({ includeWebdav: true });
+          const result = await doPushSnapshot(snapshot, 0);
+          if (result === 'ok') setNotice('本机数据已上传到云端');
+        } else {
+          updateMeta({ userId: current.user.id, baseRevision: 0, dirty: false, lastSyncedAt: null });
+          setNotice('登录成功，云端暂无数据');
+        }
+      } else {
+        updateMeta({ userId: current.user.id, baseRevision: 0, dirty: false, lastSyncedAt: null });
+        setNotice('登录成功，云端暂无数据');
+      }
+      return;
+    }
+
+    const lib = await fetchLibrary();
+    if (hasLocalLibraryData()) {
+      setConflict({
+        serverRevision: lib.revision,
+        serverUpdatedAt: lib.updatedAt,
+        serverData: lib.data,
+        localData: buildBackupSnapshot({ includeWebdav: true }),
+        reason: 'login',
+      });
+    } else if (lib.data) {
+      await applyCloudData(lib.revision, lib.data);
+    } else {
+      setNotice('云端版本存在但数据为空');
+    }
+  }, [applyCloudData, authedFetch, doPushSnapshot, fetchLibrary, updateMeta]);
+
+  const register = useCallback(async (username: string, password: string): Promise<boolean> => {
+    setLastError('');
+    setNotice('');
+    setConflict(null);
+    const result = await withBusy(async () => {
+      try {
+        const res = await apiFetch('/api/auth/register', {
+          method: 'POST',
+          body: JSON.stringify({ username, password, deviceId }),
+        });
+        if (!res.ok) {
+          const error = await readError(res, '注册失败');
+          setLastError(error.message);
+          return false;
+        }
+        const body = await res.json() as { user: AuthUser; accessToken: string; refreshToken: string };
+        const next: AuthState = {
+          user: body.user,
+          accessToken: body.accessToken,
+          refreshToken: body.refreshToken,
+        };
+        updateAuth(next);
+        updateMeta({ userId: body.user.id, baseRevision: 0, dirty: false, lastSyncedAt: null });
+        setStatus({ revision: 0, updatedAt: null, updatedByDevice: null, hasData: false });
+        setNotice('注册成功！可以导入旧版 JSON 备份，或直接同步本机数据');
+        return true;
+      } catch (error) {
+        setLastError(getErrorMessage(error, '注册失败，请检查网络或服务地址'));
+        return false;
+      }
+    });
+    return result === true;
+  }, [deviceId, updateAuth, updateMeta, withBusy]);
+
+  const login = useCallback(async (username: string, password: string): Promise<boolean> => {
+    setLastError('');
+    setNotice('');
+    setConflict(null);
+    const result = await withBusy(async () => {
+      try {
+        const res = await apiFetch('/api/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({ username, password, deviceId }),
+        });
+        if (!res.ok) {
+          const error = await readError(res, '登录失败');
+          setLastError(error.message);
+          return false;
+        }
+        const body = await res.json() as { user: AuthUser; accessToken: string; refreshToken: string };
+        const next: AuthState = {
+          user: body.user,
+          accessToken: body.accessToken,
+          refreshToken: body.refreshToken,
+        };
+        updateAuth(next);
+        updateMeta({ userId: body.user.id, baseRevision: 0, dirty: false, lastSyncedAt: null });
+        await syncAfterLogin();
+        return true;
+      } catch (error) {
+        setLastError(getErrorMessage(error, '登录失败，请检查网络或服务地址'));
+        return false;
+      }
+    });
+    return result === true;
+  }, [deviceId, syncAfterLogin, updateAuth, updateMeta, withBusy]);
+
+  const logout = useCallback(async (): Promise<void> => {
+    const current = authRef.current;
+    if (current?.refreshToken) {
+      try {
+        await apiFetch('/api/auth/logout', {
+          method: 'POST',
+          body: JSON.stringify({ refreshToken: current.refreshToken }),
+        });
+      } catch {
+        // Local logout should still work when offline.
+      }
+    }
+    updateAuth(null);
+    updateMeta(null);
+    setStatus(null);
+    setConflict(null);
+    setNotice('已退出登录，本地数据仍保留');
+    setLastError('');
+  }, [updateAuth, updateMeta]);
+
+  const importBackupAndPush = useCallback(async (raw: unknown): Promise<boolean> => {
+    const current = authRef.current;
+    if (!current) {
+      setLastError('请先登录或注册');
+      return false;
+    }
+    setLastError('');
+    setNotice('');
+    const parsed = parseBackupPayload(raw);
+    if (!parsed.ok) {
+      setLastError('导入失败，文件格式不正确');
+      return false;
+    }
+    saveLocalBackup();
+    applyingRef.current = true;
+    try {
+      applyBackupSnapshot(parsed.data);
+    } catch (error) {
+      applyingRef.current = false;
+      setLastError('写入本地数据失败，可能本地存储空间不足');
+      return false;
+    }
+    applyingRef.current = false;
+
+    const snapshot = buildBackupSnapshot({ includeWebdav: true });
+    const localMeta = metaRef.current;
+    const baseRevision = localMeta && localMeta.userId === current.user.id ? localMeta.baseRevision : 0;
+    updateMeta({
+      userId: current.user.id,
+      baseRevision,
+      dirty: true,
+      lastSyncedAt: localMeta?.lastSyncedAt ?? null,
+    });
+
+    const result = await withBusy(async () => {
+      try {
+        return await doPushSnapshot(snapshot, baseRevision);
+      } catch (error) {
+        setLastError(getErrorMessage(error, '上传云端数据失败'));
+        return 'error' as const;
+      }
+    });
+
+    if (result === 'ok') {
+      setNotice('导入并上传云端成功，正在刷新页面');
+      window.location.reload();
+      return true;
+    }
+    return false;
+  }, [doPushSnapshot, updateMeta, withBusy]);
+
+  const resolveConflict = useCallback(async (strategy: 'cloud' | 'local'): Promise<void> => {
+    const currentConflict = conflictRef.current;
+    if (!currentConflict || !authRef.current) return;
+
+    if (strategy === 'cloud') {
+      if (!currentConflict.serverData) {
+        setLastError('云端没有可恢复的数据');
+        setConflict(null);
+        return;
+      }
+      try {
+        setConflict(null);
+        await applyCloudData(currentConflict.serverRevision, currentConflict.serverData);
+      } catch (error) {
+        setLastError(getErrorMessage(error, '应用云端数据失败'));
+      }
+      return;
+    }
+
+    const result = await withBusy(async () => {
+      setLastError('');
+      try {
+        return await doPushSnapshot(currentConflict.localData, currentConflict.serverRevision);
+      } catch (error) {
+        setLastError(getErrorMessage(error, '覆盖云端失败'));
+        return 'error' as const;
+      }
+    });
+
+    if (result === 'ok') {
+      setConflict(null);
+      setNotice('已用本机数据覆盖云端');
+      window.location.reload();
+    }
+  }, [applyCloudData, doPushSnapshot, withBusy]);
+
+  const dismissConflict = useCallback(() => setConflict(null), []);
+  const clearMessages = useCallback(() => {
+    setLastError('');
+    setNotice('');
+  }, []);
+
+  const schedulePush = useCallback(() => {
+    if (!authRef.current) return;
+    const current = authRef.current;
+    const localMeta = metaRef.current;
+    if (!localMeta || localMeta.userId !== current.user.id) {
+      updateMeta({
+        userId: current.user.id,
+        baseRevision: localMeta?.baseRevision ?? 0,
+        dirty: true,
+        lastSyncedAt: localMeta?.lastSyncedAt ?? null,
+      });
+    } else if (!localMeta.dirty) {
+      updateMeta({ ...localMeta, dirty: true });
+    }
+
+    if (pushTimerRef.current !== null) {
+      window.clearTimeout(pushTimerRef.current);
+    }
+    const attempt = () => {
+      pushTimerRef.current = null;
+      if (!authRef.current || conflictRef.current) return;
+      if (busyRef.current) {
+        pushTimerRef.current = window.setTimeout(attempt, 1500);
+        return;
+      }
+      void pushNow();
+    };
+    pushTimerRef.current = window.setTimeout(attempt, 1500);
+  }, [pushNow, updateMeta]);
+
+  useEffect(() => {
+    const handleLocalChange = (event: Event) => {
+      if (applyingRef.current) return;
+      const detail = (event as CustomEvent<{ key?: string }>).detail;
+      if (!detail?.key || !isSyncableStorageKey(detail.key)) return;
+      schedulePush();
+    };
+    const handleStorage = (event: StorageEvent) => {
+      if (applyingRef.current) return;
+      if (!event.key || !isSyncableStorageKey(event.key) || event.newValue === null) return;
+      schedulePush();
+    };
+    window.addEventListener('gallery-local-change', handleLocalChange);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener('gallery-local-change', handleLocalChange);
+      window.removeEventListener('storage', handleStorage);
+      if (pushTimerRef.current !== null) {
+        window.clearTimeout(pushTimerRef.current);
+        pushTimerRef.current = null;
+      }
+    };
+  }, [schedulePush]);
+
+  useEffect(() => {
+    if (initialCheckedRef.current) return;
+    initialCheckedRef.current = true;
+    if (authRef.current) {
+      void checkCloud(true);
+    }
+  }, [checkCloud]);
+
+  useEffect(() => {
+    const maybeCheck = () => {
+      if (!authRef.current || busyRef.current || conflictRef.current) return;
+      if (document.visibilityState === 'hidden') return;
+      const now = Date.now();
+      if (now - lastAutoCheckRef.current < 10000) return;
+      lastAutoCheckRef.current = now;
+      void checkCloud(true);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') maybeCheck();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', maybeCheck);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', maybeCheck);
+    };
+  }, [checkCloud]);
+
+  return {
+    auth,
+    meta,
+    status,
+    isSyncing,
+    lastError,
+    notice,
+    conflict,
+    deviceId,
+    register,
+    login,
+    logout,
+    pushNow,
+    checkCloud,
+    importBackupAndPush,
+    resolveConflict,
+    dismissConflict,
+    clearMessages,
+  };
+}
