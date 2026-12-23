@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Album } from '../types';
-import { STORAGE_KEYS, DEFAULT_INTRO_ENABLED, DEFAULT_INTRO_DURATION } from './utils/backup';
+import { STORAGE_KEYS, DEFAULT_INTRO_ENABLED, DEFAULT_INTRO_DURATION, getActiveIdentity } from './utils/backup';
 import { loadAuth } from './utils/cloud';
 import { consumeSkipSplash } from './utils/accounts';
 import { useLocalStorage } from './hooks/useLocalStorage';
@@ -30,6 +30,28 @@ const LANDSCAPE_PHOTOS = [
   'photo-1426604966848-d7adac402bff',
   'photo-1444927714506-8492d94b4e3d',
   'photo-1504198453319-5ce911bafcde',
+  'photo-1506744038136-46273834b3fb',
+  'photo-1464822759023-fed622ff2c3b',
+  'photo-1482938289607-e9573fc25ebb',
+  'photo-1470770841072-f978cf4d019e',
+  'photo-1454496522488-7a8e488e8606',
+  'photo-1497436072909-f5e4be1713c0',
+  'photo-1476514525535-07fb3b4ae5f1',
+  'photo-1519904981063-b0cf448d479e',
+  'photo-1483728642387-6c3bdd6c93e5',
+  'photo-1464278533981-50106e6176b1',
+  'photo-1472396961693-142e6e269027',
+  'photo-1465101162946-4377e57745c3',
+  'photo-1509316785289-025f5b846b35',
+  'photo-1518837695005-2083093ee35b',
+  'photo-1470252649378-9c29740c9fa8',
+  'photo-1494548162494-384bba4ab999',
+  'photo-1490750967868-88aa4486c946',
+  'photo-1444703686981-a3abbc4d4fe3',
+  'photo-1473448912268-2022ce9509d8',
+  'photo-1494500764479-0c8f2919a3d8',
+  'photo-1520962922320-2038eebab146',
+  'photo-1494783367193-149034c05e8f',
 ].map((id) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=640&q=70`);
 
 const ROW_COUNT = 4;
@@ -52,11 +74,9 @@ const shuffle = <T,>(items: T[]): T[] => {
   return copy;
 };
 
-const readAccountImageUrls = (): string[] => {
-  if (!loadAuth()) return [];
+const collectImageUrls = (raw: string | null): string[] => {
+  if (!raw) return [];
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEYS.albums);
-    if (!raw) return [];
     const albums = JSON.parse(raw) as Album[];
     if (!Array.isArray(albums)) return [];
     const urls: string[] = [];
@@ -69,23 +89,52 @@ const readAccountImageUrls = (): string[] => {
         urls.push(image.url);
       });
     });
-    return shuffle(urls).slice(0, 48);
+    return Array.from(new Set(urls));
   } catch {
     return [];
   }
 };
 
+const accountAlbumsKey = (userId: string): string =>
+  `gallery-a-${userId.replace(/[^A-Za-z0-9_-]/g, '_')}-data`;
+
+const readAccountImageUrls = (): string[] => {
+  const auth = loadAuth();
+  const identity = getActiveIdentity();
+  if (!auth && identity.kind !== 'account') return [];
+  try {
+    const candidateKeys = new Set<string>([STORAGE_KEYS.albums]);
+    if (auth?.user?.id) candidateKeys.add(accountAlbumsKey(auth.user.id));
+    if (identity.kind === 'account' && identity.userId) candidateKeys.add(accountAlbumsKey(identity.userId));
+    candidateKeys.add('gallery-data');
+    for (const key of candidateKeys) {
+      const urls = collectImageUrls(window.localStorage.getItem(key));
+      if (urls.length > 0) return shuffle(urls).slice(0, 48);
+    }
+    return [];
+  } catch {
+    return [];
+  }
+};
+
+const buildLandscapePool = (): string[] => {
+  const curated = shuffle(LANDSCAPE_PHOTOS).slice(0, 28);
+  const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const fresh = Array.from({ length: 12 }, (_, index) =>
+    `https://picsum.photos/seed/reverie-${stamp}-${index}/640/420`
+  );
+  return [...curated, ...fresh];
+};
+
 const buildRows = (pool: string[]): string[][] => {
   if (pool.length === 0) return [];
+  const total = ROW_COUNT * ITEMS_PER_ROW;
+  const items = pool.length >= total
+    ? pool.slice(0, total)
+    : Array.from({ length: total }, (_, index) => pool[index % pool.length]);
   const rows: string[][] = [];
-  let cursor = 0;
   for (let row = 0; row < ROW_COUNT; row += 1) {
-    const items: string[] = [];
-    for (let i = 0; i < ITEMS_PER_ROW; i += 1) {
-      items.push(pool[cursor % pool.length]);
-      cursor += 1;
-    }
-    rows.push(items);
+    rows.push(items.slice(row * ITEMS_PER_ROW, (row + 1) * ITEMS_PER_ROW));
   }
   return rows;
 };
@@ -137,7 +186,7 @@ const SplashIntro: React.FC = () => {
   const rows = useMemo(() => {
     if (!visible) return [];
     const accountUrls = readAccountImageUrls();
-    const pool = accountUrls.length > 0 ? accountUrls : shuffle(LANDSCAPE_PHOTOS);
+    const pool = accountUrls.length > 0 ? accountUrls : buildLandscapePool();
     return buildRows(pool);
   }, [visible]);
 
