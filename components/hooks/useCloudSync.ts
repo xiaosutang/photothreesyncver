@@ -30,6 +30,7 @@ export interface CloudSyncApi {
   meta: SyncMeta | null;
   status: CloudStatus | null;
   isSyncing: boolean;
+  lastCheckedAt: string | null;
   lastError: string;
   notice: string;
   conflict: SyncConflict | null;
@@ -48,6 +49,10 @@ export interface CloudSyncApi {
 const getErrorMessage = (error: unknown, fallback: string): string =>
   error instanceof Error && error.message ? error.message : fallback;
 
+const AUTO_CHECK_INTERVAL_MS = 10 * 60 * 1000;
+const PUSH_DEBOUNCE_MS = 300;
+const PUSH_RETRY_MS = 500;
+
 const saveLocalBackup = (): void => {
   try {
     window.localStorage.setItem(
@@ -64,6 +69,7 @@ export function useCloudSync(): CloudSyncApi {
   const [meta, setMetaState] = useState<SyncMeta | null>(() => loadSyncMeta());
   const [status, setStatus] = useState<CloudStatus | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [lastCheckedAt, setLastCheckedAt] = useState<string | null>(null);
   const [lastError, setLastError] = useState('');
   const [notice, setNotice] = useState('');
   const [conflict, setConflict] = useState<SyncConflict | null>(null);
@@ -76,7 +82,6 @@ export function useCloudSync(): CloudSyncApi {
   const applyingRef = useRef(false);
   const pushTimerRef = useRef<number | null>(null);
   const initialCheckedRef = useRef(false);
-  const lastAutoCheckRef = useRef(0);
 
   authRef.current = auth;
   metaRef.current = meta;
@@ -268,6 +273,7 @@ export function useCloudSync(): CloudSyncApi {
         if (!res.ok) throw await readError(res, '检查云端状态失败');
         const st = await res.json() as CloudStatus;
         setStatus(st);
+        setLastCheckedAt(new Date().toISOString());
 
         const current = authRef.current;
         if (!current) return;
@@ -323,6 +329,7 @@ export function useCloudSync(): CloudSyncApi {
     if (!res.ok) throw await readError(res, '检查云端状态失败');
     const st = await res.json() as CloudStatus;
     setStatus(st);
+    setLastCheckedAt(new Date().toISOString());
     const current = authRef.current;
     if (!current) return;
 
@@ -563,12 +570,12 @@ export function useCloudSync(): CloudSyncApi {
       pushTimerRef.current = null;
       if (!authRef.current || conflictRef.current) return;
       if (busyRef.current) {
-        pushTimerRef.current = window.setTimeout(attempt, 1500);
+        pushTimerRef.current = window.setTimeout(attempt, PUSH_RETRY_MS);
         return;
       }
       void pushNow();
     };
-    pushTimerRef.current = window.setTimeout(attempt, 1500);
+    pushTimerRef.current = window.setTimeout(attempt, PUSH_DEBOUNCE_MS);
   }, [pushNow, updateMeta]);
 
   useEffect(() => {
@@ -604,23 +611,12 @@ export function useCloudSync(): CloudSyncApi {
   }, [checkCloud]);
 
   useEffect(() => {
-    const maybeCheck = () => {
+    const timer = window.setInterval(() => {
       if (!authRef.current || busyRef.current || conflictRef.current) return;
       if (document.visibilityState === 'hidden') return;
-      const now = Date.now();
-      if (now - lastAutoCheckRef.current < 10000) return;
-      lastAutoCheckRef.current = now;
       void checkCloud(true);
-    };
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') maybeCheck();
-    };
-    document.addEventListener('visibilitychange', onVisibility);
-    window.addEventListener('focus', maybeCheck);
-    return () => {
-      document.removeEventListener('visibilitychange', onVisibility);
-      window.removeEventListener('focus', maybeCheck);
-    };
+    }, AUTO_CHECK_INTERVAL_MS);
+    return () => window.clearInterval(timer);
   }, [checkCloud]);
 
   return {
@@ -628,6 +624,7 @@ export function useCloudSync(): CloudSyncApi {
     meta,
     status,
     isSyncing,
+    lastCheckedAt,
     lastError,
     notice,
     conflict,

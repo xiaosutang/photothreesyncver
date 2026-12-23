@@ -108,6 +108,9 @@ const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({ cloud }) => {
                 <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
                   云端版本 r{cloudRevision} · 上次同步 {formatSyncTime(cloud.meta?.lastSyncedAt)}
                 </p>
+                <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+                  上次检查 {formatSyncTime(cloud.lastCheckedAt)} · 每 10 分钟自动检查
+                </p>
               </div>
               <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${dirty ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400' : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'}`}>
                 {dirty ? '有未同步修改' : '已同步'}
