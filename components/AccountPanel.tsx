@@ -19,7 +19,8 @@ interface AccountPanelProps {
 
 const AccountPanel: React.FC<AccountPanelProps> = ({ cloud }) => {
   const identity = useMemo(() => readCurrentIdentity(), []);
-  const auth = useMemo(() => loadAuth(), []);
+  const fallbackAuth = useMemo(() => loadAuth(), []);
+  const auth = cloud ? cloud.auth : fallbackAuth;
   const [accounts, setAccounts] = useState(() => getRememberedAccounts());
   const [modal, setModal] = useState<{ open: boolean; mode: 'login' | 'register'; username: string }>({
     open: false,
@@ -84,7 +85,7 @@ const AccountPanel: React.FC<AccountPanelProps> = ({ cloud }) => {
             <p className="truncate text-sm font-semibold text-[var(--text-primary)]">{currentUsername}</p>
             <p className="mt-0.5 truncate text-[11px] text-[var(--text-secondary)]">
               {isAccount
-                ? (auth ? '已登录 · 数据按账号独立保存并同步' : '本机账号 · 登录已过期，可在云同步重新登录')
+                ? (auth ? '已登录 · 数据按账号独立保存并同步' : '本机账号 · 云端登录已失效')
                 : '游客模式 · 数据仅保存在本机'}
             </p>
           </div>
@@ -98,6 +99,15 @@ const AccountPanel: React.FC<AccountPanelProps> = ({ cloud }) => {
             <PlusIcon className="h-3.5 w-3.5" />
             添加账号
           </button>
+          {isAccount && !auth && (
+            <button
+              type="button"
+              onClick={() => setModal({ open: true, mode: 'login', username: identity.username || auth?.user.username || '' })}
+              className="ui-btn ui-btn-primary ui-btn-sm"
+            >
+              重新登录
+            </button>
+          )}
           {isAccount && (
             <button type="button" onClick={() => { void handleSwitchGuest(); }} className="ui-btn ui-btn-secondary ui-btn-sm">
               切回游客

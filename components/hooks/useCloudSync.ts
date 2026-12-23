@@ -83,6 +83,7 @@ export function useCloudSync(): CloudSyncApi {
   const applyingRef = useRef(false);
   const pushTimerRef = useRef<number | null>(null);
   const initialCheckedRef = useRef(false);
+  const refreshPromiseRef = useRef<Promise<AuthState | null> | null>(null);
 
   authRef.current = auth;
   metaRef.current = meta;
@@ -107,30 +108,71 @@ export function useCloudSync(): CloudSyncApi {
   }, []);
 
   const refreshAuth = useCallback(async (): Promise<AuthState | null> => {
-    const current = authRef.current;
-    if (!current?.refreshToken) return null;
-    try {
-      const res = await apiFetch('/api/auth/refresh', {
-        method: 'POST',
-        body: JSON.stringify({ refreshToken: current.refreshToken, deviceId }),
-      });
-      if (!res.ok) {
-        if (res.status === 401 || res.status === 403) {
-          updateAuth(null);
-          updateMeta(null);
+    if (refreshPromiseRef.current) return refreshPromiseRef.current;
+
+    const execute = async (): Promise<AuthState | null> => {
+      const memoryAuth = authRef.current;
+      if (!memoryAuth?.refreshToken) return null;
+
+      // Another tab may already have rotated the token while we waited for the lock.
+      const storedBefore = loadAuth();
+      if (storedBefore && storedBefore.user.id === memoryAuth.user.id && storedBefore.refreshToken !== memoryAuth.refreshToken) {
+        updateAuth(storedBefore);
+        return storedBefore;
+      }
+      const current = storedBefore && storedBefore.user.id === memoryAuth.user.id ? storedBefore : memoryAuth;
+      const sentRefreshToken = current.refreshToken;
+
+      try {
+        const res = await apiFetch('/api/auth/refresh', {
+          method: 'POST',
+          body: JSON.stringify({ refreshToken: sentRefreshToken, deviceId }),
+        });
+        if (!res.ok) {
+          if (res.status === 401 || res.status === 403) {
+            // Give another tab a brief moment to finish writing a rotated token before clearing auth.
+            await new Promise((resolve) => window.setTimeout(resolve, 250));
+            const latest = loadAuth();
+            if (latest && latest.user.id === current.user.id && latest.refreshToken !== sentRefreshToken) {
+              updateAuth(latest);
+              return latest;
+            }
+            if (latest && latest.user.id !== current.user.id) {
+              return latest;
+            }
+            updateAuth(null);
+            updateMeta(null);
+          }
+          return null;
         }
+        const body = await res.json() as { user: AuthUser; accessToken: string; refreshToken: string };
+        const next: AuthState = {
+          user: body.user,
+          accessToken: body.accessToken,
+          refreshToken: body.refreshToken,
+        };
+        const latest = loadAuth();
+        if (latest && latest.user.id !== next.user.id) {
+          return latest;
+        }
+        updateAuth(next);
+        return next;
+      } catch {
         return null;
       }
-      const body = await res.json() as { user: AuthUser; accessToken: string; refreshToken: string };
-      const next: AuthState = {
-        user: body.user,
-        accessToken: body.accessToken,
-        refreshToken: body.refreshToken,
-      };
-      updateAuth(next);
-      return next;
-    } catch {
-      return null;
+    };
+
+    const lockManager = typeof navigator !== 'undefined'
+      ? (navigator as Navigator & { locks?: { request: <T>(name: string, callback: () => Promise<T>) => Promise<T> } }).locks
+      : undefined;
+    const run = lockManager?.request
+      ? lockManager.request('reverie-auth-refresh', execute)
+      : execute();
+    refreshPromiseRef.current = run;
+    try {
+      return await run;
+    } finally {
+      if (refreshPromiseRef.current === run) refreshPromiseRef.current = null;
     }
   }, [deviceId, updateAuth, updateMeta]);
 
