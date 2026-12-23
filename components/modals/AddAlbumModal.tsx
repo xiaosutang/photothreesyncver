@@ -1,4 +1,3 @@
-
 import React, { useEffect, useState } from 'react';
 import { CloseIcon } from '../icons/CloseIcon';
 import { Folder } from '../../types';
@@ -36,55 +35,54 @@ const AddAlbumModal: React.FC<AddAlbumModalProps> = ({ isOpen, onClose, onAdd, f
     };
 
     return (
-        <div className="fixed inset-0 bg-black/60 z-[100] flex items-center justify-center p-4" onClick={onClose}>
-            <div className="bg-[var(--card)] rounded-lg shadow-xl w-full max-w-md animate-scale-in" onClick={e => e.stopPropagation()}>
-                <div className="flex justify-between items-center p-4 border-b border-[var(--border)]">
-                    <h2 className="text-xl font-semibold text-[var(--text-primary)]">创建新相册</h2>
-                    <button onClick={onClose} className="p-1 rounded-full text-[var(--text-secondary)] hover:bg-[var(--background-alt)]">
-                        <CloseIcon className="w-6 h-6" />
+        <div className="ui-modal-backdrop" onClick={onClose}>
+            <div className="ui-modal-panel" onClick={e => e.stopPropagation()}>
+                <div className="ui-modal-header">
+                    <h2 className="text-base font-semibold text-[var(--text-primary)]">创建新相册</h2>
+                    <button type="button" onClick={onClose} className="ui-icon-btn" aria-label="关闭">
+                        <CloseIcon className="h-5 w-5" />
                     </button>
                 </div>
-                <form onSubmit={handleSubmit} className="p-6 space-y-4">
+                <form onSubmit={handleSubmit} className="space-y-4 p-4 sm:p-5">
                     <div>
-                        <label htmlFor="album-name" className="block text-sm font-medium text-[var(--text-secondary)] mb-1">相册名称</label>
+                        <label htmlFor="album-name" className="ui-label">相册名称</label>
                         <input
                             id="album-name"
                             type="text"
                             value={name}
                             onChange={(e) => setName(e.target.value)}
-                            className="w-full px-3 py-2 border border-[var(--border)] rounded-md bg-[var(--background-alt)] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
+                            className="ui-input"
                             required
                             autoFocus
                         />
                     </div>
                     <div>
-                        <label htmlFor="album-folder" className="block text-sm font-medium text-[var(--text-secondary)] mb-1">归属文件夹 (可选)</label>
+                        <label htmlFor="album-folder" className="ui-label">归属文件夹（可选）</label>
                         <select
                             id="album-folder"
                             value={selectedFolderId}
                             onChange={(e) => setSelectedFolderId(e.target.value)}
-                            className="w-full px-3 py-2 border border-[var(--border)] rounded-md bg-[var(--background-alt)] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
+                            className="ui-input"
                         >
-                            <option value="">无 (根目录)</option>
+                            <option value="">无（根目录）</option>
                             {folders.map(folder => (
                                 <option key={folder.id} value={folder.id}>{folder.name}</option>
                             ))}
                         </select>
                     </div>
                     <div>
-                        <label htmlFor="album-desc" className="block text-sm font-medium text-[var(--text-secondary)] mb-1">描述 (可选)</label>
+                        <label htmlFor="album-desc" className="ui-label">描述（可选）</label>
                         <textarea
                             id="album-desc"
                             value={description}
                             onChange={(e) => setDescription(e.target.value)}
                             rows={3}
-                            className="w-full px-3 py-2 border border-[var(--border)] rounded-md bg-[var(--background-alt)] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
+                            className="ui-input resize-none"
                         />
                     </div>
-                    <div className="flex justify-end pt-2">
-                        <button type="submit" className="px-6 py-2 bg-[var(--primary)] text-white font-semibold rounded-lg shadow hover:opacity-90 transition-opacity">
-                            创建
-                        </button>
+                    <div className="flex justify-end gap-2 pt-1">
+                        <button type="button" onClick={onClose} className="ui-btn ui-btn-ghost">取消</button>
+                        <button type="submit" className="ui-btn ui-btn-primary">创建</button>
                     </div>
                 </form>
             </div>

@@ -8,7 +8,22 @@ module.exports = {
     './components/**/*.{ts,tsx}',
   ],
   theme: {
-    extend: {},
+    extend: {
+      fontFamily: {
+        sans: [
+          '-apple-system',
+          'BlinkMacSystemFont',
+          '"SF Pro Text"',
+          'Inter',
+          '"PingFang SC"',
+          '"Hiragino Sans GB"',
+          '"Microsoft YaHei"',
+          '"Segoe UI"',
+          'sans-serif',
+        ],
+        serif: ['"Iowan Old Style"', '"Palatino Linotype"', '"Songti SC"', 'Georgia', 'serif'],
+      },
+    },
   },
   plugins: [],
 };

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gallery-of-memories-v3';
+const CACHE_NAME = 'reverie-v4';
 const APP_SHELL = ['/', '/index.html', '/manifest.json', '/icon.png', '/placeholder.svg'];
 
 self.addEventListener('install', (event) => {

@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect } from 'react';
 import { Album, Space } from '../../types';
 import { CloseIcon } from '../icons/CloseIcon';
@@ -18,7 +17,7 @@ const BatchImportModal: React.FC<BatchImportModalProps> = ({ isOpen, onClose, on
     const [urlsText, setUrlsText] = useState('');
     const [selectedAlbumId, setSelectedAlbumId] = useState<string | null>(initialAlbumId);
     const [selectedSpaceIds, setSelectedSpaceIds] = useState<string[]>(initialSpaceIds || []);
-    
+
     useEffect(() => {
         setSelectedAlbumId(initialAlbumId);
     }, [initialAlbumId, isOpen]);
@@ -26,7 +25,7 @@ const BatchImportModal: React.FC<BatchImportModalProps> = ({ isOpen, onClose, on
     useEffect(() => {
         setSelectedSpaceIds(initialSpaceIds || []);
     }, [initialSpaceIds, isOpen]);
-    
+
     useEffect(() => {
         if (!isOpen) {
             setUrlsText('');
@@ -39,7 +38,7 @@ const BatchImportModal: React.FC<BatchImportModalProps> = ({ isOpen, onClose, on
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
         const urls = urlsText.split('\n').map(url => url.trim()).filter(url => url.length > 0 && (url.startsWith('http://') || url.startsWith('https://')));
-        
+
         if (urls.length > 0 && selectedAlbumId) {
             onBatchAdd(selectedAlbumId, urls, selectedSpaceIds);
             onClose();
@@ -55,22 +54,22 @@ const BatchImportModal: React.FC<BatchImportModalProps> = ({ isOpen, onClose, on
     };
 
     return (
-        <div className="fixed inset-0 bg-black/60 z-[100] flex items-center justify-center p-4" onClick={onClose}>
-            <div className="bg-[var(--card)] rounded-lg shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto animate-scale-in" onClick={e => e.stopPropagation()}>
-                <div className="flex justify-between items-center p-4 border-b border-[var(--border)]">
-                    <h2 className="text-xl font-semibold text-[var(--text-primary)]">批量导入媒体</h2>
-                    <button onClick={onClose} className="p-1 rounded-full text-[var(--text-secondary)] hover:bg-[var(--background-alt)]">
-                        <CloseIcon className="w-6 h-6" />
+        <div className="ui-modal-backdrop" onClick={onClose}>
+            <div className="ui-modal-panel" onClick={e => e.stopPropagation()}>
+                <div className="ui-modal-header">
+                    <h2 className="text-base font-semibold text-[var(--text-primary)]">批量导入媒体</h2>
+                    <button type="button" onClick={onClose} className="ui-icon-btn" aria-label="关闭">
+                        <CloseIcon className="h-5 w-5" />
                     </button>
                 </div>
-                <form onSubmit={handleSubmit} className="p-6 space-y-4">
-                     <div>
-                        <label htmlFor="batch-image-album" className="block text-sm font-medium text-[var(--text-secondary)] mb-1">选择相册</label>
+                <form onSubmit={handleSubmit} className="space-y-4 p-4 sm:p-5">
+                    <div>
+                        <label htmlFor="batch-image-album" className="ui-label">选择相册</label>
                         <select
                             id="batch-image-album"
                             value={selectedAlbumId || ''}
                             onChange={(e) => setSelectedAlbumId(e.target.value)}
-                            className="w-full px-3 py-2 border border-[var(--border)] rounded-md bg-[var(--background-alt)] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
+                            className="ui-input"
                             required
                         >
                             <option value="" disabled>请选择一个相册</option>
@@ -81,7 +80,7 @@ const BatchImportModal: React.FC<BatchImportModalProps> = ({ isOpen, onClose, on
                     </div>
                     {spaces.length > 0 && (
                         <div>
-                            <span className="mb-1 block text-sm font-medium text-[var(--text-secondary)]">加入空间（可选，可多选）</span>
+                            <span className="ui-label">加入空间（可选，可多选）</span>
                             <div className="flex flex-wrap gap-1.5">
                                 {spaces.map((space, index) => {
                                     const selected = selectedSpaceIds.includes(space.id);
@@ -91,7 +90,7 @@ const BatchImportModal: React.FC<BatchImportModalProps> = ({ isOpen, onClose, on
                                             key={space.id}
                                             type="button"
                                             onClick={() => toggleSpace(space.id)}
-                                            className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors ${selected ? 'border-transparent text-white' : 'border-[var(--border)] bg-[var(--background-alt)] text-[var(--text-secondary)] hover:border-[var(--primary)]'}`}
+                                            className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors ${selected ? 'border-transparent text-white' : 'border-[var(--border)] bg-[var(--background-alt)] text-[var(--text-secondary)] hover:border-app-primary-50'}`}
                                             style={selected ? { backgroundColor: accent } : undefined}
                                         >
                                             <span className={`flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-semibold ${selected ? 'bg-white/25 text-white' : 'bg-[var(--card)]'}`}>
@@ -106,21 +105,20 @@ const BatchImportModal: React.FC<BatchImportModalProps> = ({ isOpen, onClose, on
                         </div>
                     )}
                     <div>
-                        <label htmlFor="image-urls" className="block text-sm font-medium text-[var(--text-secondary)] mb-1">图片 / 视频 URL (每行一个)</label>
+                        <label htmlFor="image-urls" className="ui-label">图片 / 视频 URL（每行一个）</label>
                         <textarea
                             id="image-urls"
                             value={urlsText}
                             onChange={(e) => setUrlsText(e.target.value)}
                             rows={8}
-                            className="w-full px-3 py-2 border border-[var(--border)] rounded-md bg-[var(--background-alt)] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)] font-mono text-sm"
+                            className="ui-input resize-y font-mono text-xs"
                             placeholder="https://example.com/image1.png&#10;https://example.com/video1.mp4"
                             required
                         />
                     </div>
-                    <div className="flex justify-end pt-2">
-                        <button type="submit" className="px-6 py-2 bg-[var(--primary)] text-white font-semibold rounded-lg shadow hover:opacity-90 transition-colors">
-                            导入
-                        </button>
+                    <div className="flex justify-end gap-2 pt-1">
+                        <button type="button" onClick={onClose} className="ui-btn ui-btn-ghost">取消</button>
+                        <button type="submit" className="ui-btn ui-btn-primary">导入</button>
                     </div>
                 </form>
             </div>

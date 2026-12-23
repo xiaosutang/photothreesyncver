@@ -1,4 +1,3 @@
-
 import React, { useCallback, useRef, useState } from 'react';
 import { Album, ThemeMode, AlbumShape, Folder, UserProfile, LevelingData, AppBackupData, GridSize, Space, TrashEntry } from '../types';
 import { InfoIcon } from './icons/InfoIcon';
@@ -11,6 +10,8 @@ import {
     applyBackupSnapshot,
     buildBackupSnapshot,
     parseBackupPayload,
+    DEFAULT_INTRO_ENABLED,
+    DEFAULT_INTRO_DURATION,
 } from './utils/backup';
 import type { CloudSyncApi } from './hooks/useCloudSync';
 import CloudSyncPanel from './CloudSyncPanel';
@@ -46,6 +47,25 @@ interface SettingsProps {
     cloud: CloudSyncApi;
 }
 
+const Toggle: React.FC<{ checked: boolean; onChange: () => void; ariaLabel: string }> = ({ checked, onChange, ariaLabel }) => (
+    <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-label={ariaLabel}
+        onClick={onChange}
+        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-app-primary-50 ${
+            checked ? 'bg-[var(--primary)]' : 'bg-[var(--border)]'
+        }`}
+    >
+        <span
+            className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                checked ? 'translate-x-[22px]' : 'translate-x-0.5'
+            }`}
+        />
+    </button>
+);
+
 const Settings: React.FC<SettingsProps> = ({
     theme,
     themeName,
@@ -79,6 +99,8 @@ const Settings: React.FC<SettingsProps> = ({
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [isAboutOpen, setAboutOpen] = useState(false);
     const [fontUrlInput, setFontUrlInput] = useState(customFont);
+    const [introEnabled, setIntroEnabled] = useLocalStorage<boolean>(STORAGE_KEYS.introEnabled, DEFAULT_INTRO_ENABLED);
+    const [introDuration, setIntroDuration] = useLocalStorage<number>(STORAGE_KEYS.introDuration, DEFAULT_INTRO_DURATION);
 
     // WebDAV states
     const [webdavUrl, setWebdavUrl] = useLocalStorage<string>(STORAGE_KEYS.webdavUrl, '');
@@ -103,13 +125,11 @@ const Settings: React.FC<SettingsProps> = ({
     const getFetchUrl = useCallback((targetUrl: string): string => {
         const proxy = webdavProxy.trim();
         if (!proxy) return targetUrl;
-        
-        // If the proxy is a relative path (like /api/proxy)
+
         if (proxy.startsWith('/')) {
             return `${window.location.origin}${proxy}?url=${encodeURIComponent(targetUrl)}`;
         }
-        
-        // If it's a full URL proxy (like https://proxy.com/api)
+
         if (proxy.includes('?')) {
             return `${proxy}&url=${encodeURIComponent(targetUrl)}`;
         }
@@ -120,7 +140,6 @@ const Settings: React.FC<SettingsProps> = ({
         const headers: Record<string, string> = {};
         if (webdavUser.trim() || webdavPassword.trim()) {
             try {
-                // Support Unicode characters in user/password
                 const credentials = btoa(unescape(encodeURIComponent(`${webdavUser.trim()}:${webdavPassword.trim()}`)));
                 headers['Authorization'] = `Basic ${credentials}`;
             } catch (e) {
@@ -142,7 +161,6 @@ const Settings: React.FC<SettingsProps> = ({
 
         setIsTesting(true);
         try {
-            // We can send a GET request to verify if the file exists and credentials are correct.
             const response = await fetch(getFetchUrl(url), {
                 method: 'GET',
                 headers: getWebDavHeaders(),
@@ -226,8 +244,8 @@ const Settings: React.FC<SettingsProps> = ({
 
             const importedData = await response.json();
             if (importedData && typeof importedData === 'object') {
-                const info = Array.isArray(importedData) 
-                    ? `包含相册: ${importedData.length} 个` 
+                const info = Array.isArray(importedData)
+                    ? `包含相册: ${importedData.length} 个`
                     : `备份时间: ${importedData.exportedAt ? new Date(importedData.exportedAt).toLocaleString() : '未知'}\n包含相册: ${importedData.albums?.length || 0} 个, 文件夹: ${importedData.folders?.length || 0} 个`;
 
                 const confirmRestore = window.confirm(
@@ -255,10 +273,10 @@ const Settings: React.FC<SettingsProps> = ({
 
     const handleSaveFont = () => {
         setCustomFont(fontUrlInput.trim());
-        if(fontUrlInput.trim()){
+        if (fontUrlInput.trim()) {
             alert('字体设置已保存。');
         } else {
-             alert('已重置为默认字体。');
+            alert('已重置为默认字体。');
         }
     };
 
@@ -272,7 +290,7 @@ const Settings: React.FC<SettingsProps> = ({
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `gallery-full-backup-${getTodayLocalKey()}.json`;
+        a.download = `reverie-full-backup-${getTodayLocalKey()}.json`;
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
@@ -331,83 +349,107 @@ const Settings: React.FC<SettingsProps> = ({
 
     return (
         <>
-            <div className="p-4 space-y-6 pb-24">
+            <div className="space-y-6">
                 <section>
-                    <h3 className="text-lg font-semibold mb-3 text-[var(--text-secondary)] px-1">外观 & 体验</h3>
-                    <div className="bg-[var(--card)] p-4 rounded-xl shadow-sm space-y-5">
-                         <div className="flex justify-between items-center pb-4 border-b border-[var(--border)]">
-                            <span className="font-medium">✨ 豪华 UI 模式</span>
-                            <button
-                                onClick={() => setIsDeluxe(!isDeluxe)}
-                                className={`relative inline-flex items-center h-6 rounded-full w-11 transition-all duration-300 focus:outline-none ${
-                                    isDeluxe ? 'bg-gradient-to-r from-purple-500 to-pink-500 shadow-lg shadow-purple-500/30' : 'bg-slate-200 dark:bg-slate-600'
-                                }`}
-                            >
-                                <span
-                                    className={`${
-                                        isDeluxe ? 'translate-x-6' : 'translate-x-1'
-                                    } inline-block w-4 h-4 transform bg-white rounded-full transition-transform shadow-sm`}
-                                />
-                            </button>
+                    <h3 className="ui-section-title">外观与体验</h3>
+                    <div className="ui-card divide-y divide-[var(--border)]">
+                        <div className="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
+                            <div className="min-w-0">
+                                <p className="text-sm font-medium text-[var(--text-primary)]">深色模式</p>
+                                <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">跟随当前主题切换中性深色表面</p>
+                            </div>
+                            <Toggle checked={theme === 'dark'} onChange={toggleTheme} ariaLabel="切换深色模式" />
                         </div>
 
-                        <div className="flex justify-between items-center">
-                            <span className="font-medium">深色模式</span>
-                            <button
-                                onClick={toggleTheme}
-                                className="relative inline-flex items-center h-6 rounded-full w-11 transition-colors bg-slate-200 dark:bg-slate-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 dark:ring-offset-slate-800"
-                            >
-                                <span
-                                    className={`${
-                                        theme === 'dark' ? 'translate-x-6' : 'translate-x-1'
-                                    } inline-block w-4 h-4 transform bg-white rounded-full transition-transform`}
-                                />
-                            </button>
+                        <div className="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
+                            <div className="min-w-0">
+                                <p className="text-sm font-medium text-[var(--text-primary)]">豪华 UI 模式</p>
+                                <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">为卡片和导航增加克制的毛玻璃层次</p>
+                            </div>
+                            <Toggle checked={isDeluxe} onChange={() => setIsDeluxe(!isDeluxe)} ariaLabel="切换豪华 UI 模式" />
                         </div>
 
-                        <div>
-                            <span className="block font-medium mb-2">相册封面样式</span>
-                            <div className="flex space-x-2">
-                                <button onClick={() => setAlbumShape('standard')} className={`flex-1 py-2 text-sm rounded-md border transition-all duration-200 ${albumShape === 'standard' ? 'bg-[var(--primary)] text-white border-transparent shadow-md' : 'bg-[var(--background-alt)] text-[var(--text-secondary)] border-[var(--border)]'}`}>默认 (卡片)</button>
-                                <button onClick={() => setAlbumShape('square')} className={`flex-1 py-2 text-sm rounded-md border transition-all duration-200 ${albumShape === 'square' ? 'bg-[var(--primary)] text-white border-transparent shadow-md' : 'bg-[var(--background-alt)] text-[var(--text-secondary)] border-[var(--border)]'}`}>正方形 (封面)</button>
+                        <div className="px-4 py-3.5 sm:px-5">
+                            <span className="ui-label">相册封面样式</span>
+                            <div className="ui-segment">
+                                <button
+                                    type="button"
+                                    onClick={() => setAlbumShape('standard')}
+                                    className={`ui-segment-btn ${albumShape === 'standard' ? 'ui-segment-btn-active' : ''}`}
+                                >
+                                    默认（卡片）
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setAlbumShape('square')}
+                                    className={`ui-segment-btn ${albumShape === 'square' ? 'ui-segment-btn-active' : ''}`}
+                                >
+                                    正方形（封面）
+                                </button>
                             </div>
                         </div>
 
-                         <div>
-                            <label className="block text-sm font-medium mb-2">自定义字体 URL</label>
-                            <div className="flex space-x-2">
-                                <input 
-                                    type="text" 
+                        <div className="px-4 py-3.5 sm:px-5">
+                            <label htmlFor="custom-font-url" className="ui-label">自定义字体 URL</label>
+                            <div className="flex gap-2">
+                                <input
+                                    id="custom-font-url"
+                                    type="text"
                                     value={fontUrlInput}
                                     onChange={(e) => setFontUrlInput(e.target.value)}
                                     placeholder="https://example.com/font.ttf"
-                                    className="w-full px-3 py-1.5 border border-[var(--border)] rounded-md bg-[var(--background-alt)] text-[var(--text-primary)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
+                                    className="ui-input"
                                 />
-                                <button onClick={handleSaveFont} className="px-3 py-1.5 bg-[var(--primary)] text-white text-sm rounded-md">应用</button>
+                                <button type="button" onClick={handleSaveFont} className="ui-btn ui-btn-secondary shrink-0">应用</button>
                             </div>
                         </div>
                     </div>
                 </section>
 
                 <section>
-                    <h3 className="text-lg font-semibold mb-3 text-[var(--text-secondary)] px-1">信息 & 帮助</h3>
-                    <div className="bg-[var(--card)] rounded-xl shadow-sm divide-y divide-[var(--border)] overflow-hidden">
-                        <button onClick={() => setAboutOpen(true)} className="w-full flex items-center justify-between p-4 hover:bg-[var(--background-alt)] transition-colors">
-                            <div className="flex items-center space-x-3">
-                                <InfoIcon className="w-6 h-6 text-[var(--primary)]" />
-                                <span className="font-medium text-[var(--text-primary)]">更新日志与帮助</span>
+                    <h3 className="ui-section-title">开屏动画</h3>
+                    <div className="ui-card divide-y divide-[var(--border)]">
+                        <div className="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
+                            <div className="min-w-0">
+                                <p className="text-sm font-medium text-[var(--text-primary)]">启动炫酷动画</p>
+                                <p className="mt-0.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                                    打开网页时全屏展示 4 行流动图片；未登录使用随机风景图，已登录且相册有内容时使用相册随机图。图片未加载完成或失败时显示闪烁星星。
+                                </p>
                             </div>
-                            <svg className="w-5 h-5 text-[var(--text-secondary)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                            </svg>
-                        </button>
+                            <Toggle checked={introEnabled} onChange={() => setIntroEnabled(!introEnabled)} ariaLabel="切换启动炫酷动画" />
+                        </div>
+                        <div className="px-4 py-3.5 sm:px-5">
+                            <div className="mb-2 flex items-center justify-between gap-3">
+                                <span className="ui-label !mb-0">展示时长</span>
+                                <span className="text-xs font-semibold text-[var(--text-primary)]">{introDuration} 秒</span>
+                            </div>
+                            <div className="grid grid-cols-8 gap-1.5">
+                                {[1, 2, 3, 4, 5, 6, 7, 8].map((seconds) => (
+                                    <button
+                                        key={seconds}
+                                        type="button"
+                                        onClick={() => setIntroDuration(seconds)}
+                                        className={`rounded-xl border py-2 text-xs font-medium transition-colors ${
+                                            introDuration === seconds
+                                                ? 'border-transparent bg-[var(--text-primary)] text-[var(--background)]'
+                                                : 'border-[var(--border)] bg-[var(--background-alt)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                                        }`}
+                                    >
+                                        {seconds}
+                                    </button>
+                                ))}
+                            </div>
+                            <p className="mt-2 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                                点击任意处或按 Esc 可提前跳过；系统开启“减少动画”时会自动跳过动画。
+                            </p>
+                        </div>
                     </div>
                 </section>
 
                 <section>
-                    <h3 className="text-lg font-semibold mb-3 text-[var(--text-secondary)] px-1">数据管理</h3>
-                    <div className="bg-[var(--card)] p-4 rounded-xl shadow-sm space-y-3">
-                        <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-[var(--border)] bg-[var(--background-alt)] p-3">
+                    <h3 className="ui-section-title">数据管理</h3>
+                    <div className="ui-card space-y-3 p-4 sm:p-5">
+                        <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--background-alt)] p-3">
                             <input
                                 type="checkbox"
                                 checked={includeWebdavInBackup}
@@ -421,12 +463,14 @@ const Settings: React.FC<SettingsProps> = ({
                                 </span>
                             </span>
                         </label>
-                         <button onClick={handleExport} className="w-full text-center px-4 py-2.5 bg-blue-600 text-white font-semibold rounded-lg shadow hover:bg-blue-700 transition-colors">
-                            导出数据
-                        </button>
-                         <button onClick={() => fileInputRef.current?.click()} className="w-full text-center px-4 py-2.5 bg-slate-600 text-white font-semibold rounded-lg shadow hover:bg-slate-700 transition-colors">
-                            导入数据
-                        </button>
+                        <div className="grid grid-cols-2 gap-2.5">
+                            <button type="button" onClick={handleExport} className="ui-btn ui-btn-primary w-full">
+                                导出数据
+                            </button>
+                            <button type="button" onClick={() => fileInputRef.current?.click()} className="ui-btn ui-btn-secondary w-full">
+                                导入数据
+                            </button>
+                        </div>
                         <input type="file" accept=".json" ref={fileInputRef} onChange={handleImport} className="hidden" />
                     </div>
                 </section>
@@ -434,88 +478,98 @@ const Settings: React.FC<SettingsProps> = ({
                 <CloudSyncPanel cloud={cloud} />
 
                 <section>
-                    <h3 className="text-lg font-semibold mb-3 text-[var(--text-secondary)] px-1">📦 WebDAV 云备份</h3>
-                    <div className="bg-[var(--card)] p-4 rounded-xl shadow-sm space-y-4">
+                    <h3 className="ui-section-title">WebDAV 云备份</h3>
+                    <div className="ui-card space-y-4 p-4 sm:p-5">
                         <div>
-                            <label className="block text-sm font-medium mb-1">WebDAV 服务器地址</label>
-                            <input 
-                                type="text" 
+                            <label htmlFor="webdav-url" className="ui-label">WebDAV 服务器地址</label>
+                            <input
+                                id="webdav-url"
+                                type="text"
                                 value={webdavUrl}
                                 onChange={(e) => setWebdavUrl(e.target.value)}
                                 placeholder="https://dav.jianguoyun.com/dav/"
-                                className="w-full px-3 py-1.5 border border-[var(--border)] rounded-md bg-[var(--background-alt)] text-[var(--text-primary)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
+                                className="ui-input"
                             />
-                            <span className="text-[10px] text-[var(--text-secondary)] mt-0.5 block">例如坚果云: https://dav.jianguoyun.com/dav/ 或本地 WebDAV 服务。</span>
+                            <span className="mt-1 block text-[11px] text-[var(--text-secondary)]">例如坚果云: https://dav.jianguoyun.com/dav/ 或本地 WebDAV 服务。</span>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-3">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <div>
-                                <label className="block text-sm font-medium mb-1">用户名</label>
-                                <input 
-                                    type="text" 
+                                <label htmlFor="webdav-user" className="ui-label">用户名</label>
+                                <input
+                                    id="webdav-user"
+                                    type="text"
                                     value={webdavUser}
                                     onChange={(e) => setWebdavUser(e.target.value)}
                                     placeholder="账号或邮箱"
-                                    className="w-full px-3 py-1.5 border border-[var(--border)] rounded-md bg-[var(--background-alt)] text-[var(--text-primary)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
+                                    className="ui-input"
                                 />
                             </div>
                             <div>
-                                <label className="block text-sm font-medium mb-1">密码 / 授权码</label>
-                                <input 
-                                    type="password" 
+                                <label htmlFor="webdav-password" className="ui-label">密码 / 授权码</label>
+                                <input
+                                    id="webdav-password"
+                                    type="password"
                                     value={webdavPassword}
                                     onChange={(e) => setWebdavPassword(e.target.value)}
                                     placeholder="密码或应用授权码"
-                                    className="w-full px-3 py-1.5 border border-[var(--border)] rounded-md bg-[var(--background-alt)] text-[var(--text-primary)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
+                                    className="ui-input"
                                 />
-                                <span className="text-[10px] text-[var(--text-secondary)] mt-0.5 block">仅保存在当前会话，关闭浏览器后需重新输入。</span>
+                                <span className="mt-1 block text-[11px] text-[var(--text-secondary)]">仅保存在当前会话，关闭浏览器后需重新输入。</span>
                             </div>
                         </div>
 
                         <div>
-                            <label className="block text-sm font-medium mb-1">备份文件名</label>
-                            <input 
-                                type="text" 
+                            <label htmlFor="webdav-filename" className="ui-label">备份文件名</label>
+                            <input
+                                id="webdav-filename"
+                                type="text"
                                 value={webdavFilename}
                                 onChange={(e) => setWebdavFilename(e.target.value)}
                                 placeholder="gallery_backup.json"
-                                className="w-full px-3 py-1.5 border border-[var(--border)] rounded-md bg-[var(--background-alt)] text-[var(--text-primary)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
+                                className="ui-input"
                             />
                         </div>
 
                         <div>
-                            <label className="block text-sm font-medium mb-1">CORS 跨域代理</label>
-                            <input 
-                                type="text" 
+                            <label htmlFor="webdav-proxy" className="ui-label">CORS 跨域代理</label>
+                            <input
+                                id="webdav-proxy"
+                                type="text"
                                 value={webdavProxy}
                                 onChange={(e) => setWebdavProxy(e.target.value)}
                                 placeholder="/api/proxy"
-                                className="w-full px-3 py-1.5 border border-[var(--border)] rounded-md bg-[var(--background-alt)] text-[var(--text-primary)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
+                                className="ui-input"
                             />
-                            <span className="text-[10px] text-[var(--text-secondary)] mt-0.5 block">如果您部署在 Cloudflare Pages 上，使用默认的 <code>/api/proxy</code> 即可无缝跨域连接。留空则代表不使用代理直接连。生产环境建议在服务端设置 <code>PROXY_ALLOWED_HOSTS</code> 限制可代理的域名。</span>
+                            <span className="mt-1 block text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                                如果部署在 Vercel，使用默认的 <code>/api/proxy</code> 即可跨域连接。留空则代表不使用代理直接连。生产环境建议在服务端设置 <code>PROXY_ALLOWED_HOSTS</code> 限制可代理的域名。
+                            </span>
                         </div>
 
-                        <div className="pt-2 space-y-2">
-                            <button 
+                        <div className="space-y-2 pt-1">
+                            <button
+                                type="button"
                                 onClick={handleWebDavTest}
                                 disabled={isTesting || isSyncing}
-                                className="w-full text-center px-4 py-2 bg-slate-500 hover:bg-slate-600 disabled:bg-slate-300 text-white font-medium rounded-lg text-sm transition-colors"
+                                className="ui-btn ui-btn-secondary w-full"
                             >
                                 {isTesting ? '正在测试连接...' : '测试连接'}
                             </button>
-                            
-                            <div className="grid grid-cols-2 gap-3">
-                                <button 
+
+                            <div className="grid grid-cols-2 gap-2.5">
+                                <button
+                                    type="button"
                                     onClick={handleWebDavBackup}
                                     disabled={isTesting || isSyncing}
-                                    className="w-full text-center px-4 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-300 text-white font-medium rounded-lg text-sm transition-colors"
+                                    className="ui-btn ui-btn-primary w-full"
                                 >
                                     {isSyncing ? '正在同步...' : '备份到云端'}
                                 </button>
-                                <button 
+                                <button
+                                    type="button"
                                     onClick={handleWebDavRestore}
                                     disabled={isTesting || isSyncing}
-                                    className="w-full text-center px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-300 text-white font-medium rounded-lg text-sm transition-colors"
+                                    className="ui-btn ui-btn-secondary w-full"
                                 >
                                     {isSyncing ? '正在拉取...' : '从云端恢复'}
                                 </button>
@@ -524,10 +578,23 @@ const Settings: React.FC<SettingsProps> = ({
                     </div>
                 </section>
 
-                <section className="text-center text-sm text-[var(--text-secondary)] pt-8">
-                     <div className="flex items-center justify-center space-x-2">
-                        <p className="font-semibold">回忆之廊 v3.0.0</p>
-                     </div>
+                <section>
+                    <h3 className="ui-section-title">信息与帮助</h3>
+                    <div className="ui-card overflow-hidden">
+                        <button type="button" onClick={() => setAboutOpen(true)} className="flex w-full items-center justify-between p-4 transition-colors hover:bg-[var(--background-alt)]">
+                            <div className="flex items-center gap-3">
+                                <InfoIcon className="h-5 w-5 text-[var(--primary)]" />
+                                <span className="text-sm font-medium text-[var(--text-primary)]">更新日志与帮助</span>
+                            </div>
+                            <svg className="h-4 w-4 text-[var(--text-secondary)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                            </svg>
+                        </button>
+                    </div>
+                </section>
+
+                <section className="pt-4 text-center text-xs text-[var(--text-secondary)]">
+                    <p className="font-medium text-[var(--text-primary)]">时光集 · Reverie</p>
                     <p className="mt-1">用心珍藏每一刻</p>
                 </section>
             </div>

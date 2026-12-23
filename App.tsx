@@ -253,65 +253,17 @@ const App: React.FC = () => {
         }
     }, [customFont]);
 
-    // Apply Deluxe CSS
+    // Apply Deluxe CSS (subtle neutral glass depth; no gradients or glow)
     useEffect(() => {
         const styleId = 'deluxe-mode-style';
-        let style = document.getElementById(styleId) as HTMLStyleElement;
-
+        const style = document.getElementById(styleId) as HTMLStyleElement | null;
         if (isDeluxe) {
             document.body.classList.add('deluxe-mode');
-            if (!style) {
-                style = document.createElement('style');
-                style.id = styleId;
-                document.head.appendChild(style);
-            }
-            // Deluxe Mode CSS Injection
-            style.innerHTML = `
-                @keyframes gradient-flow {
-                    0% { background-position: 0% 50%; }
-                    50% { background-position: 100% 50%; }
-                    100% { background-position: 0% 50%; }
-                }
-                body {
-                    background: linear-gradient(-45deg, var(--background), var(--background-alt), var(--primary), #60a5fa) !important;
-                    background-size: 400% 400% !important;
-                    animation: gradient-flow 15s ease infinite !important;
-                    background-attachment: fixed !important;
-                }
-                
-                /* Glassmorphism for Cards, Headers, Nav */
-                .bg-\\[var\\(--card\\)\\], .bg-\\[var\\(--background\\)\\]\\/80, header, .fixed.bottom-0 > .absolute {
-                    background-color: rgba(var(--card-rgb, 255, 255, 255), 0.65) !important;
-                    backdrop-filter: blur(16px) !important;
-                    -webkit-backdrop-filter: blur(16px) !important;
-                    border: 1px solid rgba(255, 255, 255, 0.3) !important;
-                    box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1) !important;
-                }
-                
-                /* Dark mode adjustments for glass */
-                .dark .bg-\\[var\\(--card\\)\\], .dark .bg-\\[var\\(--background\\)\\]\\/80, .dark header, .dark .fixed.bottom-0 > .absolute {
-                     background-color: rgba(30, 41, 59, 0.65) !important;
-                     border: 1px solid rgba(255, 255, 255, 0.1) !important;
-                }
-
-                /* Buttons Glow */
-                button.bg-\\[var\\(--primary\\)\\] {
-                    box-shadow: 0 0 15px var(--primary);
-                    transition: all 0.3s ease;
-                }
-                button.bg-\\[var\\(--primary\\)\\]:hover {
-                    box-shadow: 0 0 25px var(--primary);
-                    transform: translateY(-1px);
-                }
-            `;
         } else {
             document.body.classList.remove('deluxe-mode');
-            if (style) {
-                style.innerHTML = '';
-            }
-             document.body.style.background = '';
-             document.body.style.backgroundSize = '';
-             document.body.style.animation = '';
+        }
+        if (style) {
+            style.innerHTML = '';
         }
     }, [isDeluxe]);
 
@@ -1013,8 +965,8 @@ const App: React.FC = () => {
     };
 
     return (
-        <div className="flex flex-col h-screen font-sans">
-            <main className="flex-1 overflow-y-auto pb-24">
+        <div className="flex min-h-screen flex-col font-sans">
+            <main className="flex-1 pb-28 sm:pb-32">
                 {renderContent()}
             </main>
             
@@ -1025,7 +977,7 @@ const App: React.FC = () => {
                         />}
 
             {/* Global Toast */}
-            <div className={`fixed bottom-24 left-1/2 transform -translate-x-1/2 bg-black/80 text-white px-4 py-2 rounded-lg text-sm transition-opacity duration-300 pointer-events-none z-[200] ${showToast ? 'opacity-100' : 'opacity-0'}`}>
+            <div className={`ui-toast ${showToast ? 'ui-toast-visible' : ''}`}>
                 {toastMessage}
             </div>
 

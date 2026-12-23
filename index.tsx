@@ -1,9 +1,23 @@
-
-import React from 'react';
+import React, { useState } from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import ErrorBoundary from './components/ErrorBoundary';
+import SplashIntro from './components/SplashIntro';
+import WelcomeScreen from './components/WelcomeScreen';
+import { isOnboarded } from './components/utils/backup';
 import './index.css';
+
+const Root: React.FC = () => {
+  const [ready, setReady] = useState<boolean>(() => isOnboarded());
+  return (
+    <>
+      <SplashIntro />
+      {ready
+        ? <App />
+        : <WelcomeScreen onGuestEnter={() => setReady(true)} />}
+    </>
+  );
+};
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {
@@ -14,7 +28,7 @@ const root = ReactDOM.createRoot(rootElement);
 root.render(
   <React.StrictMode>
     <ErrorBoundary>
-      <App />
+      <Root />
     </ErrorBoundary>
   </React.StrictMode>
 );

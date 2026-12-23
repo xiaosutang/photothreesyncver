@@ -55,31 +55,33 @@ const SpaceOverview: React.FC<SpaceOverviewProps> = ({
                 onBack={onBack}
                 actions={
                     <>
-                        <div className="mr-1 flex rounded-full border border-[var(--border)] bg-[var(--background-alt)] p-0.5 text-[11px]">
+                        <div className="ui-segment mr-1">
                             <button
+                                type="button"
                                 onClick={() => onLayoutChange('float')}
-                                className={`rounded-full px-2.5 py-1 transition-colors ${isFloat ? 'bg-[var(--card)] text-[var(--text-primary)] shadow-sm' : 'text-[var(--text-secondary)]'}`}
+                                className={`ui-segment-btn ${isFloat ? 'ui-segment-btn-active' : ''}`}
                             >
                                 漂浮
                             </button>
                             <button
+                                type="button"
                                 onClick={() => onLayoutChange('grid')}
-                                className={`rounded-full px-2.5 py-1 transition-colors ${!isFloat ? 'bg-[var(--card)] text-[var(--text-primary)] shadow-sm' : 'text-[var(--text-secondary)]'}`}
+                                className={`ui-segment-btn ${!isFloat ? 'ui-segment-btn-active' : ''}`}
                             >
                                 网格
                             </button>
                         </div>
-                        <button onClick={onAddSpace} className="rounded-full p-2 text-[var(--text-secondary)] hover:bg-[var(--background-alt)] hover:text-[var(--primary)]" title="新建空间">
+                        <button type="button" onClick={onAddSpace} className="ui-icon-btn" title="新建空间" aria-label="新建空间">
                             <PlusIcon className="h-5 w-5" />
                         </button>
                     </>
                 }
             />
 
-            <div className="px-4 pb-24">
-                <div className="mb-7 mt-2 max-w-2xl">
-                    <p className="text-[10px] tracking-[0.34em] text-[var(--text-secondary)]">SPACES</p>
-                    <h1 className="mt-1 font-serif text-3xl text-[var(--text-primary)]">把值得留下的，放进不同的房间</h1>
+            <div className="mx-auto w-full max-w-[1280px] px-4 pb-28 pt-4 sm:px-6 lg:px-8">
+                <div className="mb-7 max-w-2xl px-1">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.32em] text-[var(--text-secondary)]">Spaces</p>
+                    <h1 className="mt-2 text-2xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-3xl">把值得留下的，放进不同的房间</h1>
                     <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">
                         相册负责来源，空间负责主题。一张图可以同时进入多个空间，也可以只进空间、不加标签。
                     </p>
@@ -103,23 +105,24 @@ const SpaceOverview: React.FC<SpaceOverviewProps> = ({
                             <div
                                 key={space.id}
                                 className={`space-scene ${featured ? 'col-span-2' : ''}`}
-                                style={{ marginTop: isFloat ? `${(index % 3) * 14}px` : undefined }}
+                                style={{ marginTop: isFloat ? `${(index % 3) * 12}px` : undefined }}
                             >
                                 <div
                                     className="space-tilt"
                                     style={{
                                         transform: isFloat
-                                            ? `rotateX(${((index % 3) - 1) * 2.4}deg) rotateY(${(index % 2 === 0 ? 1 : -1) * 2.8}deg)`
+                                            ? `rotateX(${((index % 3) - 1) * 2.2}deg) rotateY(${(index % 2 === 0 ? 1 : -1) * 2.4}deg)`
                                             : undefined,
                                     }}
                                 >
                                     <div className={isFloat ? 'space-float' : ''} style={{ animationDelay: `${index * 0.45}s` }}>
                                         <div className="group relative">
                                             <button
+                                                type="button"
                                                 onClick={() => onSelectSpace(space.id)}
                                                 className="block w-full text-left focus:outline-none"
                                             >
-                                                <div className={`relative overflow-hidden rounded-[22px] border border-[var(--border)] bg-[var(--card)] shadow-[0_20px_45px_-28px_rgba(15,23,42,0.55)] transition-transform duration-300 group-hover:-translate-y-1 ${featured ? 'aspect-[16/10]' : 'aspect-[4/3]'}`}>
+                                                <div className={`ui-card relative overflow-hidden transition-transform duration-300 group-hover:-translate-y-1 ${featured ? 'aspect-[16/10]' : 'aspect-[4/3]'}`}>
                                                     {covers.length > 0 ? (
                                                         <div className={`grid h-full w-full gap-0.5 ${collageClass}`}>
                                                             {covers.map((cover, coverIndex) => (
@@ -143,11 +146,8 @@ const SpaceOverview: React.FC<SpaceOverviewProps> = ({
                                                             ))}
                                                         </div>
                                                     ) : (
-                                                        <div
-                                                            className="flex h-full w-full items-center justify-center"
-                                                            style={{ background: `radial-gradient(circle at 30% 20%, ${accent}33, transparent 65%)` }}
-                                                        >
-                                                            <span className="font-serif text-5xl" style={{ color: accent }}>{getSpaceMonogram(space)}</span>
+                                                        <div className="flex h-full w-full items-center justify-center bg-[var(--background-alt)]">
+                                                            <span className="text-5xl font-semibold" style={{ color: accent }}>{getSpaceMonogram(space)}</span>
                                                         </div>
                                                     )}
 
@@ -164,7 +164,7 @@ const SpaceOverview: React.FC<SpaceOverviewProps> = ({
                                                         <span className="mb-1.5 block h-0.5 w-7 rounded-full" style={{ backgroundColor: accent }} />
                                                         <div className="flex items-end justify-between gap-2">
                                                             <div className="min-w-0">
-                                                                <h3 className="truncate font-serif text-xl leading-tight">{space.name}</h3>
+                                                                <h3 className="truncate text-lg font-semibold leading-tight">{space.name}</h3>
                                                                 <p className="mt-0.5 text-[11px] text-white/75">{images.length} 个媒体</p>
                                                             </div>
                                                             <span className="shrink-0 text-[11px] text-white/80">打开 →</span>
@@ -179,16 +179,18 @@ const SpaceOverview: React.FC<SpaceOverviewProps> = ({
 
                                             <div className="absolute right-2 top-2 z-10 flex gap-1 opacity-100 transition-opacity sm:pointer-events-none sm:opacity-0 sm:group-hover:pointer-events-auto sm:group-hover:opacity-100">
                                                 <button
+                                                    type="button"
                                                     onClick={(e) => { e.stopPropagation(); onEditSpace(space); }}
-                                                    className="rounded-full bg-black/45 p-1.5 text-white hover:bg-black/65"
+                                                    className="rounded-full bg-black/50 p-1.5 text-white backdrop-blur-sm hover:bg-black/70"
                                                     title="编辑空间"
                                                 >
                                                     <EditIcon className="h-3.5 w-3.5" />
                                                 </button>
                                                 {!space.isSystem && (
                                                     <button
+                                                        type="button"
                                                         onClick={(e) => { e.stopPropagation(); onDeleteSpace(space); }}
-                                                        className="rounded-full bg-black/45 p-1.5 text-red-200 hover:bg-black/65"
+                                                        className="rounded-full bg-black/50 p-1.5 text-red-200 backdrop-blur-sm hover:bg-black/70"
                                                         title="删除空间"
                                                     >
                                                         <DeleteIcon className="h-3.5 w-3.5" />
@@ -203,13 +205,14 @@ const SpaceOverview: React.FC<SpaceOverviewProps> = ({
                     })}
 
                     <button
+                        type="button"
                         onClick={onAddSpace}
-                        className="group flex min-h-[180px] flex-col items-center justify-center rounded-[22px] border border-dashed border-[var(--border)] bg-[var(--background-alt)] p-6 text-center transition-colors hover:border-[var(--primary)] hover:bg-[var(--card)]"
+                        className="group flex min-h-[180px] flex-col items-center justify-center rounded-[20px] border border-dashed border-[var(--border)] bg-[var(--background-alt)] p-6 text-center transition-colors hover:border-[var(--primary)] hover:bg-[var(--card)]"
                     >
                         <span className="flex h-11 w-11 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--card)] text-[var(--text-secondary)] transition-colors group-hover:text-[var(--primary)]">
                             <PlusIcon className="h-5 w-5" />
                         </span>
-                        <span className="mt-3 font-serif text-lg text-[var(--text-primary)]">新建空间</span>
+                        <span className="mt-3 text-sm font-semibold text-[var(--text-primary)]">新建空间</span>
                         <span className="mt-1 text-xs text-[var(--text-secondary)]">给自己留一个新的抽屉</span>
                     </button>
                 </div>

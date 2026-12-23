@@ -1,4 +1,3 @@
-
 import React from 'react';
 
 interface HeaderProps {
@@ -14,20 +13,26 @@ const BackIcon: React.FC<{ className?: string }> = ({ className }) => (
     </svg>
 );
 
-
 const Header: React.FC<HeaderProps> = ({ title, showBackButton, onBack, actions }) => {
     return (
-        <header className="sticky top-0 z-40 flex items-center justify-between h-16 px-4 bg-app-background-90 border-b border-[var(--border)]">
-            <div className="flex items-center flex-1 min-w-0 mr-2">
-                {showBackButton && (
-                    <button onClick={onBack} className="mr-2 p-2 rounded-full hover:bg-[var(--background-alt)] transition-colors flex-shrink-0">
-                        <BackIcon className="w-6 h-6 text-[var(--text-primary)]" />
-                    </button>
-                )}
-                <h1 className="text-xl font-bold truncate text-[var(--text-primary)]">{title}</h1>
-            </div>
-            <div className="flex items-center space-x-1 flex-shrink-0">
-                {actions}
+        <header className="ui-glass sticky top-0 z-40 border-b border-[var(--border)]" style={{ paddingTop: 'var(--safe-top)' }}>
+            <div className="mx-auto flex h-14 w-full max-w-[1280px] items-center justify-between gap-2 px-3 sm:px-6 lg:px-8">
+                <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                    {showBackButton && (
+                        <button
+                            type="button"
+                            onClick={onBack}
+                            className="ui-icon-btn -ml-1.5"
+                            aria-label="返回"
+                        >
+                            <BackIcon className="h-5 w-5" />
+                        </button>
+                    )}
+                    <h1 className="truncate text-[15px] font-semibold tracking-tight text-[var(--text-primary)]">{title}</h1>
+                </div>
+                <div className="flex flex-shrink-0 items-center gap-0.5">
+                    {actions}
+                </div>
             </div>
         </header>
     );

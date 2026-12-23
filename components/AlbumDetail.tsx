@@ -53,23 +53,23 @@ interface MediaThumbProps {
 
 const MediaThumb: React.FC<MediaThumbProps> = React.memo(({ image, isSelected, isSelectionMode, onOpen }) => {
     const isVideo = resolveMediaType(image) === 'video';
-    const mediaClass = `w-full h-full object-cover rounded-md transition-transform duration-200 ${
+    const mediaClass = `h-full w-full object-cover transition-transform duration-200 ${
         isSelectionMode
-            ? (isSelected ? 'scale-90 opacity-70' : 'group-hover:scale-95')
-            : 'group-hover:scale-105'
-    } ${isVideo ? 'bg-black' : 'bg-gray-200 dark:bg-gray-700'}`;
+            ? (isSelected ? 'scale-[0.94] opacity-80' : 'group-hover:scale-[0.98]')
+            : 'group-hover:scale-[1.03]'
+    } ${isVideo ? 'bg-black' : 'bg-[var(--background-alt)]'}`;
 
     return (
-        <div className="media-cell relative group aspect-square cursor-pointer" onClick={() => onOpen(image)}>
+        <div className="media-cell group relative aspect-square cursor-pointer overflow-hidden rounded-[10px]" onClick={() => onOpen(image)}>
             {isVideo ? (
                 <video src={image.url} className={mediaClass} muted playsInline preload="metadata" />
             ) : (
                 <img src={image.url} alt={image.title} loading="eager" decoding="async" className={mediaClass} />
             )}
-            {isVideo && <div className="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-full bg-black/50 text-white text-[10px] font-semibold z-10">VIDEO</div>}
+            {isVideo && <div className="absolute left-1.5 top-1.5 z-10 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-semibold text-white">VIDEO</div>}
             {isSelectionMode && (
-                <div className={`absolute inset-0 rounded-md transition-all ${isSelected ? 'bg-app-primary-40 ring-2 ring-[var(--primary)]' : ''}`}>
-                    {isSelected && <CheckCircleIcon className="absolute top-1.5 right-1.5 w-6 h-6 text-white bg-[var(--primary)] rounded-full" />}
+                <div className={`absolute inset-0 rounded-[10px] transition-all ${isSelected ? 'bg-app-primary-40 ring-2 ring-inset ring-[var(--primary)]' : ''}`}>
+                    {isSelected && <CheckCircleIcon className="absolute right-1.5 top-1.5 h-6 w-6 rounded-full bg-[var(--primary)] text-white" />}
                 </div>
             )}
         </div>
@@ -189,54 +189,36 @@ const AlbumDetail: React.FC<AlbumDetailProps> = ({
 
     const headerActions = isSelectionMode ? (
         <>
-            <button onClick={handleBatchCopyLinks} disabled={selectedImageIds.size === 0} className="p-2 rounded-full hover:bg-[var(--background-alt)] text-[var(--text-secondary)] hover:text-[var(--primary)] mr-1" title="复制链接">
-                <LinkIcon className="w-5 h-5" />
+            <button type="button" onClick={handleBatchCopyLinks} disabled={selectedImageIds.size === 0} className="ui-icon-btn" title="复制链接">
+                <LinkIcon className="h-5 w-5" />
             </button>
-            <button onClick={handleEditSelected} disabled={selectedImageIds.size !== 1} className="flex items-center space-x-1 px-3 py-1.5 text-sm font-medium text-[var(--primary)] bg-[var(--background-alt)] rounded-md disabled:opacity-50 disabled:cursor-not-allowed mr-2" title="编辑">
-                <EditIcon className="w-4 h-4" />
+            <button type="button" onClick={handleEditSelected} disabled={selectedImageIds.size !== 1} className="ui-btn ui-btn-secondary ui-btn-sm">
+                <EditIcon className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">编辑</span>
             </button>
-            <button onClick={() => setMoveModalOpen(true)} disabled={selectedImageIds.size === 0} className="flex items-center space-x-1 px-3 py-1.5 text-sm font-medium text-[var(--primary)] bg-[var(--background-alt)] rounded-md disabled:opacity-50 disabled:cursor-not-allowed mr-2">
-                <MoveIcon className="w-4 h-4" />
+            <button type="button" onClick={() => setMoveModalOpen(true)} disabled={selectedImageIds.size === 0} className="ui-btn ui-btn-secondary ui-btn-sm">
+                <MoveIcon className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">移动</span>
             </button>
-            <button onClick={() => setBatchDeleteModalOpen(true)} disabled={selectedImageIds.size === 0} className="flex items-center space-x-1 px-3 py-1.5 text-sm font-medium text-red-600 bg-red-100 dark:bg-red-900/50 dark:text-red-400 rounded-md disabled:opacity-50 disabled:cursor-not-allowed">
-                <DeleteIcon className="w-4 h-4" />
+            <button type="button" onClick={() => setBatchDeleteModalOpen(true)} disabled={selectedImageIds.size === 0} className="ui-btn ui-btn-danger ui-btn-sm">
+                <DeleteIcon className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">删除</span>
             </button>
-            <button onClick={toggleSelectionMode} className="p-2 rounded-full hover:bg-[var(--background-alt)]">
-                <CloseIcon className="w-5 h-5" />
+            <button type="button" onClick={toggleSelectionMode} className="ui-icon-btn" aria-label="退出多选">
+                <CloseIcon className="h-5 w-5" />
             </button>
         </>
     ) : (
         <>
-            <button onClick={onSearch} className="p-2 rounded-full hover:bg-[var(--background-alt)] text-[var(--text-secondary)] hover:text-[var(--primary)]">
-                <SearchIcon className="w-5 h-5" />
+            <button type="button" onClick={onSearch} className="ui-icon-btn" title="搜索" aria-label="搜索">
+                <SearchIcon className="h-5 w-5" />
             </button>
-            <button onClick={toggleViewMode} className={`p-2 rounded-full hover:bg-[var(--background-alt)] ${viewMode === 'timeline' ? 'text-[var(--primary)]' : 'text-[var(--text-secondary)]'}`} title={viewMode === 'grid' ? '切换至时间线视图' : '切换至网格视图'}>
-                {viewMode === 'grid' ? <TimelineIcon className="w-5 h-5" /> : <GridIcon className="w-5 h-5" />}
+            <button type="button" onClick={onAddImage} className="ui-icon-btn" title="添加媒体" aria-label="添加媒体">
+                <PlusIcon className="h-5 w-5" />
             </button>
-            <button onClick={toggleGridSize} className="p-2 rounded-full hover:bg-[var(--background-alt)] text-[var(--text-secondary)] hover:text-[var(--primary)]">
-                <GridIcon className="w-5 h-5" />
+            <button type="button" onClick={toggleSelectionMode} className="ui-icon-btn" title="多选" aria-label="多选">
+                <SelectIcon className="h-5 w-5" />
             </button>
-            <button onClick={onAddImage} className="p-2 rounded-full hover:bg-[var(--background-alt)] text-[var(--text-secondary)] hover:text-[var(--primary)]"><PlusIcon className="w-5 h-5" /></button>
-            <button onClick={toggleSelectionMode} className="p-2 rounded-full hover:bg-[var(--background-alt)] text-[var(--text-secondary)] hover:text-[var(--primary)]"><SelectIcon className="w-5 h-5" /></button>
-            <div className="flex flex-col gap-1">
-                <button onClick={() => setEditAlbumModalOpen(true)} className="p-1.5 rounded-full hover:bg-[var(--background-alt)] text-[var(--text-secondary)] hover:text-[var(--primary)]" title="编辑相册">
-                    <EditIcon className="w-4 h-4" />
-                </button>
-                <button onClick={() => setShowFilter(prev => !prev)} className={`p-1.5 rounded-full hover:bg-[var(--background-alt)] ${showFilter ? 'text-[var(--primary)]' : 'text-[var(--text-secondary)]'}`} title="筛选">
-                    <FilterIcon className="w-4 h-4" />
-                </button>
-            </div>
-            <div className="flex flex-col gap-1">
-                <button onClick={() => setDeleteAlbumModalOpen(true)} className="p-1 rounded-full hover:bg-[var(--background-alt)] text-red-500" title="删除相册">
-                    <DeleteIcon className="w-4 h-4" />
-                </button>
-                <button onClick={() => setIsReverseOrder(prev => !prev)} className={`px-2 py-0.5 text-[10px] rounded-full border ${isReverseOrder ? 'bg-[var(--primary)] text-white border-transparent' : 'border-[var(--border)] text-[var(--text-secondary)]'}`} title="倒序">
-                    倒序
-                </button>
-            </div>
         </>
     );
 
@@ -260,11 +242,64 @@ const AlbumDetail: React.FC<AlbumDetailProps> = ({
 
     return (
         <>
-            <Header title={isSelectionMode ? `已选择 ${selectedImageIds.size} 项` : ''} showBackButton onBack={onBack} actions={headerActions} />
-            <div className="p-4 pb-20">
-                <div className="mb-6">
-                    <h1 className="text-2xl font-bold text-[var(--text-primary)] mb-2 break-words">{album.name}</h1>
-                    <p className="text-[var(--text-secondary)] px-1 whitespace-pre-line text-base">{album.description}</p>
+            <Header
+                title={isSelectionMode ? `已选择 ${selectedImageIds.size} 项` : '相册'}
+                showBackButton
+                onBack={onBack}
+                actions={headerActions}
+            />
+            <div className="mx-auto w-full max-w-[1280px] px-4 pb-28 pt-4 sm:px-6 lg:px-8">
+                <div className="mb-5">
+                    <div className="flex flex-wrap items-end justify-between gap-3">
+                        <div className="min-w-0">
+                            <h1 className="break-words text-2xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-3xl">{album.name}</h1>
+                            {album.description && (
+                                <p className="mt-2 max-w-2xl whitespace-pre-line text-sm leading-relaxed text-[var(--text-secondary)]">{album.description}</p>
+                            )}
+                            <p className="mt-2 text-xs text-[var(--text-secondary)]">
+                                {album.images.length} 个媒体
+                                {filteredImages.length !== album.images.length ? ` · 筛选出 ${filteredImages.length} 个` : ''}
+                            </p>
+                        </div>
+                    </div>
+
+                    {!isSelectionMode && (
+                        <div className="mt-4 flex flex-wrap items-center gap-2">
+                            <button type="button" onClick={toggleViewMode} className="ui-btn ui-btn-secondary ui-btn-sm" title={viewMode === 'grid' ? '切换至时间线视图' : '切换至网格视图'}>
+                                {viewMode === 'grid' ? <TimelineIcon className="h-3.5 w-3.5" /> : <GridIcon className="h-3.5 w-3.5" />}
+                                {viewMode === 'grid' ? '时间线视图' : '网格视图'}
+                            </button>
+                            <button type="button" onClick={toggleGridSize} className="ui-btn ui-btn-secondary ui-btn-sm" title="切换网格大小">
+                                <GridIcon className="h-3.5 w-3.5" />
+                                {gridSize} 列
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setShowFilter(prev => !prev)}
+                                className={`ui-btn ui-btn-sm ${showFilter ? 'ui-btn-primary' : 'ui-btn-secondary'}`}
+                                title="筛选"
+                            >
+                                <FilterIcon className="h-3.5 w-3.5" />
+                                筛选
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setIsReverseOrder(prev => !prev)}
+                                className={`ui-btn ui-btn-sm ${isReverseOrder ? 'ui-btn-primary' : 'ui-btn-secondary'}`}
+                                title="倒序"
+                            >
+                                倒序
+                            </button>
+                            <button type="button" onClick={() => setEditAlbumModalOpen(true)} className="ui-btn ui-btn-ghost ui-btn-sm" title="编辑相册">
+                                <EditIcon className="h-3.5 w-3.5" />
+                                编辑相册
+                            </button>
+                            <button type="button" onClick={() => setDeleteAlbumModalOpen(true)} className="ui-btn ui-btn-ghost ui-btn-sm !text-red-500" title="删除相册">
+                                <DeleteIcon className="h-3.5 w-3.5" />
+                                删除
+                            </button>
+                        </div>
+                    )}
                 </div>
 
                 {showFilter && (
@@ -276,7 +311,7 @@ const AlbumDetail: React.FC<AlbumDetailProps> = ({
                 {orderedImages.length > 0 ? (
                     <>
                         {viewMode === 'grid' ? (
-                            <div className={`grid ${gridClass} gap-2 transition-all duration-300`}>
+                            <div className={`grid ${gridClass} gap-2`}>
                                 {visibleImages.map(image => (
                                     <MediaThumb
                                         key={image.id}
@@ -288,10 +323,10 @@ const AlbumDetail: React.FC<AlbumDetailProps> = ({
                                 ))}
                             </div>
                         ) : (
-                            <div className="space-y-6">
+                            <div className="space-y-7">
                                 {groupedImages.map(([date, images]) => (
                                     <div key={date} className="animate-fade-in">
-                                        <h3 className="sticky top-16 z-20 bg-app-background-90 py-2 px-1 text-sm font-bold text-[var(--primary)] mb-2 border-b border-[var(--border)] inline-block rounded-r-lg shadow-sm">{date}</h3>
+                                        <h3 className="ui-glass sticky top-14 z-20 mb-2 inline-block rounded-full border border-[var(--border)] px-3 py-1 text-xs font-semibold text-[var(--text-primary)]">{date}</h3>
                                         <div className={`grid ${gridClass} gap-2`}>
                                             {images.map(image => (
                                                 <MediaThumb
@@ -310,16 +345,17 @@ const AlbumDetail: React.FC<AlbumDetailProps> = ({
 
                         {visibleCount < orderedImages.length && (
                             <div className="mt-8 text-center">
-                                <button onClick={loadMore} className="px-6 py-2 bg-[var(--background-alt)] text-[var(--text-secondary)] rounded-full text-sm font-medium hover:bg-[var(--border)] transition-colors">
+                                <button type="button" onClick={loadMore} className="ui-btn ui-btn-secondary rounded-full">
                                     加载更多 ({orderedImages.length - visibleCount})
                                 </button>
                             </div>
                         )}
                     </>
                 ) : (
-                    <div className="text-center py-16 text-[var(--text-secondary)]">
-                        <p>当前筛选条件下没有媒体。</p>
-                        <button onClick={onAddImage} className="mt-4 px-5 py-2.5 bg-[var(--primary)] text-white font-semibold rounded-lg shadow-md hover:opacity-90 transition-opacity">添加媒体</button>
+                    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border)] px-6 py-16 text-center">
+                        <p className="text-sm font-medium text-[var(--text-primary)]">当前筛选条件下没有媒体</p>
+                        <p className="mt-1 text-xs text-[var(--text-secondary)]">调整筛选条件，或添加新的媒体。</p>
+                        <button type="button" onClick={onAddImage} className="ui-btn ui-btn-primary ui-btn-sm mt-4">添加媒体</button>
                     </div>
                 )}
             </div>
@@ -352,7 +388,6 @@ const AlbumDetail: React.FC<AlbumDetailProps> = ({
                     spaces={spaces}
                 />
             )}
-
         </>
     );
 };

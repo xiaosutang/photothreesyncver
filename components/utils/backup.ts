@@ -23,13 +23,7 @@ import { DEFAULT_SPACES, mergeDefaultSpaces } from './spaces';
 
 export const BACKUP_VERSION = 2;
 
-/**
- * Single source of truth for every persisted storage key.
- * If you add a new persisted feature, add its key here and register a field in BACKUP_FIELDS
- * (unless it is device-local / secret and listed in NON_SYNC_STORAGE_KEYS).
- * The backup test fails when a key is not registered, so cloud sync / export / import stay global.
- */
-export const STORAGE_KEYS = {
+const BASE_STORAGE_KEYS = {
   albums: 'gallery-data',
   folders: 'gallery-folders',
   spaces: 'gallery-spaces',
@@ -53,7 +47,142 @@ export const STORAGE_KEYS = {
   syncMeta: 'gallery-sync-meta',
   deviceId: 'gallery-device-id',
   localBackup: 'gallery-sync-last-local-backup',
+  introEnabled: 'gallery-intro-enabled',
+  introDuration: 'gallery-intro-duration',
+  identity: 'gallery-active-identity',
+  accountRegistry: 'gallery-account-registry',
+  accountSessions: 'gallery-account-sessions',
 } as const;
+
+export type StorageKeyName = keyof typeof BASE_STORAGE_KEYS;
+
+const GLOBAL_KEY_NAMES: StorageKeyName[] = [
+  'webdavPassword',
+  'auth',
+  'deviceId',
+  'localBackup',
+  'identity',
+  'accountRegistry',
+  'accountSessions',
+];
+
+const GLOBAL_KEY_VALUES = new Set<string>(GLOBAL_KEY_NAMES.map((name) => BASE_STORAGE_KEYS[name]));
+
+export interface StoredIdentity {
+  kind: 'guest' | 'account';
+  userId?: string;
+  username?: string;
+  onboarded: boolean;
+}
+
+const hasWindowStorage = (): boolean =>
+  typeof window !== 'undefined' && typeof window.localStorage !== 'undefined';
+
+const sanitizeUserId = (userId: string): string => userId.replace(/[^A-Za-z0-9_-]/g, '_');
+
+const toAccountKey = (baseKey: string, safeUserId: string): string => {
+  if (baseKey === 'theme') return `gallery-a-${safeUserId}-theme`;
+  if (baseKey.startsWith('gallery-')) return `gallery-a-${safeUserId}-${baseKey.slice('gallery-'.length)}`;
+  return baseKey;
+};
+
+const safeReadJson = <T,>(storage: Storage, key: string): T | null => {
+  try {
+    const raw = storage.getItem(key);
+    return raw === null ? null : JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+};
+
+const migrateLegacyKeysForAccount = (storage: Storage, userId: string): void => {
+  const safeId = sanitizeUserId(userId);
+  (Object.entries(BASE_STORAGE_KEYS) as Array<[StorageKeyName, string]>).forEach(([name, baseKey]) => {
+    if (GLOBAL_KEY_NAMES.includes(name)) return;
+    if (baseKey === BASE_STORAGE_KEYS.identity) return;
+    const source = storage.getItem(baseKey);
+    if (source === null) return;
+    const target = toAccountKey(baseKey, safeId);
+    if (storage.getItem(target) === null) {
+      storage.setItem(target, source);
+    }
+    storage.removeItem(baseKey);
+  });
+};
+
+const addRegistryEntry = (storage: Storage, userId: string, username: string): void => {
+  const raw = safeReadJson<{ accounts?: Array<{ userId: string; username: string }> }>(storage, BASE_STORAGE_KEYS.accountRegistry);
+  const accounts = Array.isArray(raw?.accounts) ? raw!.accounts : [];
+  if (accounts.some((account) => account.userId === userId)) return;
+  accounts.push({ userId, username });
+  storage.setItem(BASE_STORAGE_KEYS.accountRegistry, JSON.stringify({ accounts }));
+};
+
+const resolveInitialIdentity = (): StoredIdentity => {
+  if (!hasWindowStorage()) return { kind: 'guest', onboarded: true };
+  const storage = window.localStorage;
+  const stored = safeReadJson<StoredIdentity>(storage, BASE_STORAGE_KEYS.identity);
+  if (stored && (stored.kind === 'guest' || (stored.kind === 'account' && stored.userId))) {
+    return { ...stored, onboarded: stored.onboarded !== false };
+  }
+
+  const auth = safeReadJson<{ user?: { id?: string; username?: string } }>(storage, BASE_STORAGE_KEYS.auth);
+  if (auth?.user?.id) {
+    const identity: StoredIdentity = {
+      kind: 'account',
+      userId: auth.user.id,
+      username: auth.user.username || '账号',
+      onboarded: true,
+    };
+    try {
+      migrateLegacyKeysForAccount(storage, auth.user.id);
+      addRegistryEntry(storage, auth.user.id, identity.username || '账号');
+      const sessions = safeReadJson<Record<string, unknown>>(storage, BASE_STORAGE_KEYS.accountSessions) ?? {};
+      sessions[auth.user.id] = auth;
+      storage.setItem(BASE_STORAGE_KEYS.accountSessions, JSON.stringify(sessions));
+      storage.setItem(BASE_STORAGE_KEYS.identity, JSON.stringify(identity));
+    } catch (error) {
+      console.error('Failed to migrate legacy account storage', error);
+    }
+    return identity;
+  }
+
+  const hasLegacyData = storage.getItem(BASE_STORAGE_KEYS.albums) !== null
+    || storage.getItem(BASE_STORAGE_KEYS.folders) !== null;
+  if (hasLegacyData) {
+    const identity: StoredIdentity = { kind: 'guest', onboarded: true };
+    try {
+      storage.setItem(BASE_STORAGE_KEYS.identity, JSON.stringify(identity));
+    } catch {
+      // ignore storage failures
+    }
+    return identity;
+  }
+
+  return { kind: 'guest', onboarded: false };
+};
+
+const ACTIVE_IDENTITY = resolveInitialIdentity();
+const ACCOUNT_PREFIX = ACTIVE_IDENTITY.kind === 'account' && ACTIVE_IDENTITY.userId
+  ? `gallery-a-${sanitizeUserId(ACTIVE_IDENTITY.userId)}-`
+  : '';
+
+const mapStorageKey = (baseKey: string): string => {
+  if (!ACCOUNT_PREFIX || GLOBAL_KEY_VALUES.has(baseKey)) return baseKey;
+  return baseKey === 'theme' ? `${ACCOUNT_PREFIX}theme` : toAccountKey(baseKey, ACCOUNT_PREFIX.slice('gallery-a-'.length, -1));
+};
+
+/**
+ * Single source of truth for every persisted storage key.
+ * Data keys are namespaced per local account so switching accounts never mixes libraries.
+ */
+export const STORAGE_KEYS = Object.fromEntries(
+  Object.entries(BASE_STORAGE_KEYS).map(([name, baseKey]) => [name, mapStorageKey(baseKey)])
+) as Record<StorageKeyName, string>;
+
+export const getActiveIdentity = (): StoredIdentity => ACTIVE_IDENTITY;
+
+export const isOnboarded = (): boolean => ACTIVE_IDENTITY.onboarded;
 
 export const NON_SYNC_STORAGE_KEYS: string[] = [
   STORAGE_KEYS.webdavPassword,
@@ -61,6 +190,9 @@ export const NON_SYNC_STORAGE_KEYS: string[] = [
   STORAGE_KEYS.syncMeta,
   STORAGE_KEYS.deviceId,
   STORAGE_KEYS.localBackup,
+  STORAGE_KEYS.identity,
+  STORAGE_KEYS.accountRegistry,
+  STORAGE_KEYS.accountSessions,
 ];
 
 export const DEFAULT_LEVELING: LevelingData = {
@@ -84,6 +216,11 @@ export const DEFAULT_WEBDAV_CONFIG = {
   filename: 'gallery_backup.json',
   proxy: '/api/proxy',
 };
+
+export const DEFAULT_INTRO_ENABLED = true;
+export const DEFAULT_INTRO_DURATION = 5;
+export const INTRO_DURATION_MIN = 1;
+export const INTRO_DURATION_MAX = 8;
 
 const GRID_SIZES: GridSize[] = [2, 3, 4, 5];
 
@@ -118,6 +255,13 @@ const normalizeText = (raw: unknown, current: unknown, fallback = ''): string =>
 const normalizeBoolean = (raw: unknown, current: unknown, fallback: boolean): boolean =>
   typeof raw === 'boolean' ? raw : (typeof current === 'boolean' ? current : fallback);
 
+const normalizeIntroDuration = (raw: unknown, current: unknown): number => {
+  const value = typeof raw === 'number' && Number.isFinite(raw)
+    ? raw
+    : (typeof current === 'number' && Number.isFinite(current) ? current : DEFAULT_INTRO_DURATION);
+  return Math.min(INTRO_DURATION_MAX, Math.max(INTRO_DURATION_MIN, Math.round(value)));
+};
+
 export interface BackupFieldDefinition {
   name: keyof AppBackupData;
   storageKeys: string[];
@@ -126,7 +270,7 @@ export interface BackupFieldDefinition {
   normalize: (raw: unknown, current: unknown) => unknown;
 }
 
-const jsonField = <T>(
+const jsonField = <T,>(
   name: keyof AppBackupData,
   key: string,
   fallback: T,
@@ -168,6 +312,8 @@ export const BACKUP_FIELDS: BackupFieldDefinition[] = [
   jsonField<boolean>('isDeluxe', STORAGE_KEYS.deluxe, false, (raw, current) => normalizeBoolean(raw, current, false)),
   jsonField<AlbumShape>('albumShape', STORAGE_KEYS.albumShape, 'standard', normalizeAlbumShape),
   jsonField<'float' | 'grid'>('spaceLayout', STORAGE_KEYS.spaceLayout, 'float', normalizeSpaceLayout),
+  jsonField<boolean>('introEnabled', STORAGE_KEYS.introEnabled, DEFAULT_INTRO_ENABLED, (raw, current) => normalizeBoolean(raw, current, DEFAULT_INTRO_ENABLED)),
+  jsonField<number>('introDuration', STORAGE_KEYS.introDuration, DEFAULT_INTRO_DURATION, normalizeIntroDuration),
   jsonField<boolean>(
     'backupIncludeWebdav',
     STORAGE_KEYS.backupIncludeWebdav,
@@ -310,6 +456,10 @@ export const parseBackupPayload = (input: unknown): BackupParseResult => {
     if (typeof record.isDeluxe === 'boolean') data.isDeluxe = record.isDeluxe;
     if (record.albumShape === 'standard' || record.albumShape === 'square') data.albumShape = record.albumShape;
     if (record.spaceLayout === 'float' || record.spaceLayout === 'grid') data.spaceLayout = record.spaceLayout;
+    if (typeof record.introEnabled === 'boolean') data.introEnabled = record.introEnabled;
+    if (typeof record.introDuration === 'number' && Number.isFinite(record.introDuration)) {
+      data.introDuration = normalizeIntroDuration(record.introDuration, DEFAULT_INTRO_DURATION);
+    }
     if (typeof record.backupIncludeWebdav === 'boolean') data.backupIncludeWebdav = record.backupIncludeWebdav;
 
     return { ok: true, data, legacyAlbumsOnly: false };

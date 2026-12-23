@@ -1,4 +1,3 @@
-
 import React, { useMemo, useState } from 'react';
 import { Image, LevelingData } from '../types';
 import Header from './Header';
@@ -27,7 +26,7 @@ const formatHistoryTimestamp = (isoString: string) => {
 const Statistics: React.FC<StatisticsProps> = ({ allImages, levelingData, onCheckIn }) => {
     const [showRules, setShowRules] = useState(false);
     const [isHistoryExpanded, setIsHistoryExpanded] = useState(false);
-    
+
     const hasCheckedInToday = (levelingData.checkInHistory || []).includes(getTodayLocalKey());
 
     const { level, progress, xpForNext } = calculateLevel(levelingData.totalXp);
@@ -36,7 +35,6 @@ const Statistics: React.FC<StatisticsProps> = ({ allImages, levelingData, onChec
     const monthlyStats = useMemo(() => {
         const stats: { [key: string]: number } = {};
         const now = new Date();
-        // Initialize last 12 months
         for (let i = 11; i >= 0; i--) {
             const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
             const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
@@ -56,9 +54,9 @@ const Statistics: React.FC<StatisticsProps> = ({ allImages, levelingData, onChec
             count,
         }));
     }, [allImages]);
-    
+
     const maxCount = Math.max(1, ...monthlyStats.map(s => s.count));
-    
+
     const usageStats = useMemo(() => {
         if (allImages.length === 0) return { totalDays: 0, consecutiveDays: 0 };
 
@@ -81,117 +79,130 @@ const Statistics: React.FC<StatisticsProps> = ({ allImages, levelingData, onChec
         };
     }, [allImages]);
 
-
     return (
         <>
             <Header title="统计" />
-            <div className="p-4 space-y-4 pb-24">
-                 <div className="bg-[var(--card)] p-4 sm:p-6 rounded-xl shadow-sm">
-                    <div className="flex justify-between items-center mb-4">
-                        <h3 className="font-semibold">我的成就</h3>
-                        <button onClick={() => setShowRules(!showRules)} className="p-1 rounded-full hover:bg-[var(--background-alt)]">
-                            <InfoIcon className="w-5 h-5 text-[var(--text-secondary)]"/>
-                        </button>
-                    </div>
+            <div className="mx-auto w-full max-w-[1280px] px-4 pb-28 pt-4 sm:px-6 lg:px-8">
+                <div className="mb-4 px-1">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.32em] text-[var(--text-secondary)]">Statistics</p>
+                    <p className="mt-1 text-xs text-[var(--text-secondary)]">记录使用节奏、签到与经验值</p>
+                </div>
 
-                    {showRules && (
-                        <div className="bg-[var(--background-alt)] p-3 rounded-lg text-xs text-[var(--text-secondary)] mb-4 space-y-1 animate-fade-in">
-                            <p><strong>经验值规则 (每日上限50点):</strong></p>
-                            <p>• 每日首次打开APP: <strong>+10 XP</strong></p>
-                            <p>• 每日签到: <strong>+5 XP</strong></p>
-                            <p>• 每上传一张图片: <strong>+2 XP</strong></p>
-                            <p>• 等级越高，升级所需经验越多。</p>
-                            <p className="pt-1 text-[11px] opacity-80">旧版本签到记录按 UTC 保存，升级后个别日期可能显示偏移。</p>
-                        </div>
-                    )}
-                    
-                    <div className="flex items-center space-x-4">
-                        <div className="flex-shrink-0 relative">
-                            <div className="w-16 h-16 rounded-full bg-gradient-to-br from-[var(--primary)] to-blue-400 flex items-center justify-center text-white font-bold text-2xl shadow-lg shadow-blue-500/20">
-                                {level}
+                <div className="grid gap-4 lg:grid-cols-3">
+                    <div className="space-y-4 lg:col-span-2">
+                        <div className="ui-card p-4 sm:p-5">
+                            <div className="mb-4 flex items-center justify-between">
+                                <h3 className="text-sm font-semibold text-[var(--text-primary)]">我的成就</h3>
+                                <button type="button" onClick={() => setShowRules(!showRules)} className={`ui-icon-btn ${showRules ? 'ui-icon-btn-active' : ''}`} aria-label="经验值规则">
+                                    <InfoIcon className="h-5 w-5" />
+                                </button>
                             </div>
-                            <span className="absolute -top-1 -right-1 text-xs bg-white text-[var(--primary)] font-semibold px-1.5 py-0.5 rounded-full shadow">LV</span>
-                        </div>
-                        <div className="flex-1">
-                            <div className="flex justify-between items-center text-xs text-[var(--text-secondary)] mb-1">
-                                <span>总经验: {levelingData.totalXp}</span>
-                                <span>下一级: {progress}/{xpForNext}</span>
-                            </div>
-                            <div className="w-full bg-[var(--background-alt)] rounded-full h-2.5 overflow-hidden">
-                                <div className="bg-[var(--primary)] h-2.5 rounded-full transition-all duration-500" style={{width: `${progressPercentage}%`}}></div>
-                            </div>
-                        </div>
-                    </div>
-                    <button 
-                        onClick={onCheckIn}
-                        disabled={hasCheckedInToday}
-                        className="w-full mt-4 py-3 text-center font-semibold rounded-lg transition-colors disabled:opacity-60 disabled:cursor-not-allowed bg-[var(--primary)] text-white shadow-md hover:opacity-90"
-                    >
-                       {hasCheckedInToday ? '今日已签到' : '每日签到 (+5 XP)'}
-                    </button>
-                    
-                    <CheckinCalendar checkInHistory={levelingData.checkInHistory || []} />
-                 </div>
 
-                <div className="bg-[var(--card)] p-4 sm:p-6 rounded-xl shadow-sm">
-                    <button 
-                        onClick={() => setIsHistoryExpanded(!isHistoryExpanded)}
-                        className="w-full flex justify-between items-center"
-                        aria-expanded={isHistoryExpanded}
-                    >
-                        <h3 className="font-semibold">经验值记录</h3>
-                        <ChevronIcon className={`w-5 h-5 text-[var(--text-secondary)] transition-transform duration-300 ${isHistoryExpanded ? 'rotate-180' : ''}`} />
-                    </button>
-                    {isHistoryExpanded && (
-                        <div className="mt-4 max-h-60 overflow-y-auto space-y-2 pr-2 custom-scrollbar animate-fade-in">
-                            {(levelingData.xpHistory && levelingData.xpHistory.length > 0) ? (
-                                levelingData.xpHistory.map((entry, index) => (
-                                    <div key={index} className="flex justify-between items-center text-sm p-2 rounded-md bg-[var(--background-alt)]">
-                                        <span className="text-[var(--text-secondary)] text-xs">
-                                            {`(${formatHistoryTimestamp(entry.timestamp)} ${entry.reason})`}
-                                        </span>
-                                        <span className="font-semibold text-green-500 whitespace-nowrap">+{entry.amount} XP</span>
+                            {showRules && (
+                                <div className="mb-4 space-y-1 rounded-xl bg-[var(--background-alt)] p-3 text-xs leading-relaxed text-[var(--text-secondary)] animate-fade-in">
+                                    <p className="font-semibold text-[var(--text-primary)]">经验值规则（每日上限 50 点）</p>
+                                    <p>· 每日首次打开 APP：+10 XP</p>
+                                    <p>· 每日签到：+5 XP</p>
+                                    <p>· 每上传一张图片：+2 XP</p>
+                                    <p>· 等级越高，升级所需经验越多。</p>
+                                    <p className="pt-1 text-[11px] opacity-80">旧版本签到记录按 UTC 保存，升级后个别日期可能显示偏移。</p>
+                                </div>
+                            )}
+
+                            <div className="flex items-center gap-4">
+                                <div className="relative shrink-0">
+                                    <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[var(--primary)] text-2xl font-semibold text-white">
+                                        {level}
                                     </div>
-                                ))
+                                    <span className="absolute -right-1 -top-1 rounded-full border border-[var(--border)] bg-[var(--card)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--primary)] shadow-sm">LV</span>
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                    <div className="mb-1.5 flex items-center justify-between text-xs text-[var(--text-secondary)]">
+                                        <span>总经验 {levelingData.totalXp}</span>
+                                        <span>下一级 {progress}/{xpForNext}</span>
+                                    </div>
+                                    <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--background-alt)]">
+                                        <div className="h-2 rounded-full bg-[var(--primary)] transition-all duration-500" style={{ width: `${progressPercentage}%` }} />
+                                    </div>
+                                </div>
+                            </div>
+
+                            <button
+                                type="button"
+                                onClick={onCheckIn}
+                                disabled={hasCheckedInToday}
+                                className="ui-btn ui-btn-primary mt-4 w-full"
+                            >
+                                {hasCheckedInToday ? '今日已签到' : '每日签到 (+5 XP)'}
+                            </button>
+
+                            <CheckinCalendar checkInHistory={levelingData.checkInHistory || []} />
+                        </div>
+
+                        <div className="ui-card p-4 sm:p-5">
+                            <h3 className="mb-4 text-sm font-semibold text-[var(--text-primary)]">每月图片数量</h3>
+                            {allImages.length > 0 ? (
+                                <div className="flex h-56 items-end justify-between gap-1.5 sm:gap-3">
+                                    {monthlyStats.map(({ month, count }) => (
+                                        <div key={month} className="flex min-w-0 flex-1 flex-col items-center">
+                                            <div className="mb-1 text-[11px] font-semibold text-[var(--text-secondary)]">{count}</div>
+                                            <div className="flex h-full w-full items-end rounded-md bg-[var(--background-alt)]">
+                                                <div
+                                                    className="w-full rounded-md bg-[var(--primary)] transition-all duration-500"
+                                                    style={{ height: `${(count / maxCount) * 100}%`, minHeight: count > 0 ? '4px' : '0px' }}
+                                                />
+                                            </div>
+                                            <div className="mt-2 text-[10px] text-[var(--text-secondary)]">{month}</div>
+                                        </div>
+                                    ))}
+                                </div>
                             ) : (
-                                <p className="text-center text-sm text-[var(--text-secondary)] py-8">还没有任何经验记录。</p>
+                                <div className="py-14 text-center text-sm text-[var(--text-secondary)]">
+                                    还没有足够的数据生成统计图表。
+                                </div>
                             )}
                         </div>
-                    )}
-                </div>
-
-                <div className="bg-[var(--card)] p-4 sm:p-6 rounded-xl shadow-sm">
-                    <h3 className="font-semibold mb-4">每月图片数量</h3>
-                    {allImages.length > 0 ? (
-                        <div className="flex justify-between items-end h-64 space-x-2 sm:space-x-4">
-                            {monthlyStats.map(({ month, count }) => (
-                                <div key={month} className="flex flex-col items-center flex-1">
-                                    <div className="text-sm font-bold text-[var(--text-primary)] mb-1">{count}</div>
-                                    <div className="w-full bg-[var(--background-alt)] rounded-md h-full flex items-end">
-                                        <div
-                                            className="w-full bg-[var(--primary)] rounded-md transition-all duration-500"
-                                            style={{ height: `${(count / maxCount) * 100}%` }}
-                                        ></div>
-                                    </div>
-                                    <div className="text-xs text-[var(--text-secondary)] mt-2">{month}</div>
-                                </div>
-                            ))}
-                        </div>
-                    ) : (
-                        <div className="text-center py-16 text-[var(--text-secondary)]">
-                            <p>还没有足够的数据生成统计图表。</p>
-                        </div>
-                    )}
-                </div>
-                
-                 <div className="grid grid-cols-2 gap-4">
-                    <div className="bg-[var(--card)] p-4 rounded-xl shadow-sm text-center">
-                        <p className="text-3xl font-bold text-[var(--primary)]">{usageStats.totalDays}</p>
-                        <p className="text-xs text-[var(--text-secondary)] mt-1">累计使用天数</p>
                     </div>
-                    <div className="bg-[var(--card)] p-4 rounded-xl shadow-sm text-center">
-                        <p className="text-3xl font-bold text-orange-500">{usageStats.consecutiveDays}</p>
-                        <p className="text-xs text-[var(--text-secondary)] mt-1">连续使用天数</p>
+
+                    <div className="space-y-4">
+                        <div className="grid grid-cols-2 gap-3">
+                            <div className="ui-card px-3 py-4 text-center">
+                                <p className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">{usageStats.totalDays}</p>
+                                <p className="mt-1 text-[11px] text-[var(--text-secondary)]">累计使用天数</p>
+                            </div>
+                            <div className="ui-card px-3 py-4 text-center">
+                                <p className="text-2xl font-semibold tracking-tight text-[var(--primary)]">{usageStats.consecutiveDays}</p>
+                                <p className="mt-1 text-[11px] text-[var(--text-secondary)]">连续使用天数</p>
+                            </div>
+                        </div>
+
+                        <div className="ui-card p-4 sm:p-5">
+                            <button
+                                type="button"
+                                onClick={() => setIsHistoryExpanded(!isHistoryExpanded)}
+                                className="flex w-full items-center justify-between gap-3"
+                                aria-expanded={isHistoryExpanded}
+                            >
+                                <h3 className="text-sm font-semibold text-[var(--text-primary)]">经验值记录</h3>
+                                <ChevronIcon className={`h-5 w-5 text-[var(--text-secondary)] transition-transform duration-300 ${isHistoryExpanded ? 'rotate-180' : ''}`} />
+                            </button>
+                            {isHistoryExpanded && (
+                                <div className="custom-scrollbar mt-4 max-h-72 space-y-1.5 overflow-y-auto pr-1 animate-fade-in">
+                                    {(levelingData.xpHistory && levelingData.xpHistory.length > 0) ? (
+                                        levelingData.xpHistory.map((entry, index) => (
+                                            <div key={index} className="flex items-center justify-between gap-2 rounded-lg bg-[var(--background-alt)] px-3 py-2 text-xs">
+                                                <span className="min-w-0 truncate text-[var(--text-secondary)]">
+                                                    {`${formatHistoryTimestamp(entry.timestamp)} · ${entry.reason}`}
+                                                </span>
+                                                <span className="shrink-0 font-semibold text-[var(--primary)]">+{entry.amount} XP</span>
+                                            </div>
+                                        ))
+                                    ) : (
+                                        <p className="py-8 text-center text-sm text-[var(--text-secondary)]">还没有任何经验记录。</p>
+                                    )}
+                                </div>
+                            )}
+                        </div>
                     </div>
                 </div>
             </div>

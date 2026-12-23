@@ -24,6 +24,7 @@ import {
   type SyncConflict,
   type SyncMeta,
 } from '../utils/cloud';
+import { clearAccountSession, markSkipSplash, saveAccountSession } from '../utils/accounts';
 
 export interface CloudSyncApi {
   auth: AuthState | null;
@@ -88,8 +89,14 @@ export function useCloudSync(): CloudSyncApi {
   conflictRef.current = conflict;
 
   const updateAuth = useCallback((next: AuthState | null) => {
+    const previous = authRef.current;
     authRef.current = next;
     saveAuth(next);
+    if (next) {
+      saveAccountSession(next);
+    } else if (previous) {
+      clearAccountSession(previous.user.id);
+    }
     setAuth(next);
   }, []);
 
@@ -255,6 +262,7 @@ export function useCloudSync(): CloudSyncApi {
       dirty: false,
       lastSyncedAt: new Date().toISOString(),
     });
+    markSkipSplash();
     window.location.reload();
   }, [updateMeta]);
 
@@ -500,6 +508,7 @@ export function useCloudSync(): CloudSyncApi {
 
     if (result === 'ok') {
       setNotice('导入并上传云端成功，正在刷新页面');
+      markSkipSplash();
       window.location.reload();
       return true;
     }
@@ -538,6 +547,7 @@ export function useCloudSync(): CloudSyncApi {
     if (result === 'ok') {
       setConflict(null);
       setNotice('已用本机数据覆盖云端');
+      markSkipSplash();
       window.location.reload();
     }
   }, [applyCloudData, doPushSnapshot, withBusy]);

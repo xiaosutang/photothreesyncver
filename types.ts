@@ -125,6 +125,8 @@ export interface AppBackupData {
     isDeluxe: boolean;
     albumShape: AlbumShape;
     spaceLayout?: 'float' | 'grid';
+    introEnabled?: boolean;
+    introDuration?: number;
     trash?: TrashEntry[];
     webdav?: {
         url: string;

@@ -343,8 +343,7 @@ const ImageViewer: React.FC<ImageViewerProps> = ({ image, albumName, onClose, on
                     </button>
                     <div className="text-white font-medium drop-shadow-md px-3 py-1 bg-white/10 rounded-full backdrop-blur-md max-w-[150px] truncate hidden sm:block">
                         {albumName}
-                    </div>
-                </div>
+                    </div>                </div>
 
                 <div className="flex items-center space-x-2">
                      <button
@@ -369,9 +368,9 @@ const ImageViewer: React.FC<ImageViewerProps> = ({ image, albumName, onClose, on
                 onClick={(e) => e.stopPropagation()} 
             >
                 <div className="max-w-4xl mx-auto">
-                    <h3 className="text-xl font-bold drop-shadow-md">{activeImage.title || '无标题'} {resolveMediaType(activeImage) === 'video' ? '· 视频' : ''}</h3>
-                    {activeImage.description && <p className="text-sm text-slate-200 mt-1 drop-shadow-sm">{activeImage.description}</p>}
-                    <div className="flex items-center space-x-3 mt-3 text-xs text-slate-400">
+                    <h3 className="text-lg font-semibold drop-shadow-md">{activeImage.title || '无标题'} {resolveMediaType(activeImage) === 'video' ? '· 视频' : ''}</h3>
+                    {activeImage.description && <p className="mt-1 text-sm text-white/70">{activeImage.description}</p>}
+                    <div className="mt-3 flex items-center space-x-3 text-xs text-white/50">
                         <span>{formatDateTime(activeImage.dateAdded)}</span>
                     </div>
                 </div>

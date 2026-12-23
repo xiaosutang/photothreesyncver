@@ -1,4 +1,3 @@
-
 import React from 'react';
 
 interface ConfirmDeleteModalProps {
@@ -19,19 +18,15 @@ const ConfirmDeleteModal: React.FC<ConfirmDeleteModalProps> = ({ isOpen, onClose
     };
 
     return (
-        <div className="fixed inset-0 bg-black/60 z-[100] flex items-center justify-center p-4" onClick={onClose}>
-            <div className="bg-[var(--card)] rounded-lg shadow-xl w-full max-w-sm animate-scale-in" onClick={e => e.stopPropagation()}>
-                <div className="p-6">
-                    <h3 className="text-lg font-semibold text-[var(--text-primary)]">{title}</h3>
-                    <p className="mt-2 text-sm text-[var(--text-secondary)]">{message}</p>
+        <div className="ui-modal-backdrop" onClick={onClose}>
+            <div className="ui-modal-panel max-w-sm" onClick={e => e.stopPropagation()}>
+                <div className="p-5">
+                    <h3 className="text-base font-semibold text-[var(--text-primary)]">{title}</h3>
+                    <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">{message}</p>
                 </div>
-                <div className="flex justify-end space-x-3 bg-[var(--background-alt)] px-4 py-3 rounded-b-lg">
-                    <button onClick={onClose} className="px-4 py-2 text-sm font-medium text-[var(--text-primary)] bg-[var(--card)] border border-[var(--border)] rounded-md hover:bg-[var(--background-alt)]">
-                        取消
-                    </button>
-                    <button onClick={handleConfirm} className="px-4 py-2 text-sm font-medium text-white bg-red-600 border border-transparent rounded-md hover:bg-red-700">
-                        {confirmText}
-                    </button>
+                <div className="flex justify-end gap-2 border-t border-[var(--border)] bg-[var(--background-alt)] px-4 py-3 sm:rounded-b-[20px]">
+                    <button type="button" onClick={onClose} className="ui-btn ui-btn-secondary ui-btn-sm">取消</button>
+                    <button type="button" onClick={handleConfirm} className="ui-btn ui-btn-danger ui-btn-sm">{confirmText}</button>
                 </div>
             </div>
         </div>

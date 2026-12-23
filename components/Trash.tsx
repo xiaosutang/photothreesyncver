@@ -87,17 +87,18 @@ const Trash: React.FC<TrashProps> = ({
                 onBack={onBack}
                 actions={(
                     <button
+                        type="button"
                         onClick={() => setIsEmptyTrashOpen(true)}
                         disabled={trash.length === 0}
-                        className="rounded-full px-3 py-1.5 text-xs font-medium text-red-500 transition-colors hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-40"
+                        className="ui-btn ui-btn-danger ui-btn-sm"
                     >
                         清空
                     </button>
                 )}
             />
 
-            <div className="px-4 pb-24">
-                <div className="mt-2 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-sm">
+            <div className="mx-auto w-full max-w-[1280px] px-4 pb-28 pt-4 sm:px-6 lg:px-8">
+                <div className="ui-card p-4">
                     <p className="text-sm font-medium text-[var(--text-primary)]">删除的内容会保留 {TRASH_RETENTION_DAYS} 天</p>
                     <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
                         过期后自动永久清理。恢复相册会连同里面的媒体一起恢复；恢复媒体会放回原相册，原相册不存在时放进「未分类」。
@@ -108,12 +109,9 @@ const Trash: React.FC<TrashProps> = ({
                     {filterOptions.map(option => (
                         <button
                             key={option.value}
+                            type="button"
                             onClick={() => setFilter(option.value)}
-                            className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
-                                filter === option.value
-                                    ? 'border-transparent bg-[var(--primary)] text-white'
-                                    : 'border-[var(--border)] bg-[var(--background-alt)] text-[var(--text-secondary)]'
-                            }`}
+                            className={`ui-chip ${filter === option.value ? 'ui-chip-active' : ''}`}
                         >
                             {option.label}
                         </button>
@@ -121,7 +119,7 @@ const Trash: React.FC<TrashProps> = ({
                 </div>
 
                 {filteredTrash.length > 0 ? (
-                    <div className="mt-4 space-y-3">
+                    <div className="mt-4 grid gap-3 md:grid-cols-2">
                         {filteredTrash.map(entry => {
                             const thumbnail = getEntryThumbnail(entry);
                             const isVideo = entry.type === 'album'
@@ -130,8 +128,8 @@ const Trash: React.FC<TrashProps> = ({
                             const remainingDays = getTrashRemainingDays(entry);
 
                             return (
-                                <div key={entry.id} className="flex gap-3 rounded-xl border border-[var(--border)] bg-[var(--card)] p-3 shadow-sm">
-                                    <div className="h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-[var(--background-alt)]">
+                                <div key={entry.id} className="ui-card flex gap-3 p-3">
+                                    <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-[var(--background-alt)]">
                                         {isVideo ? (
                                             <video src={thumbnail} className="h-full w-full bg-black object-cover" muted playsInline preload="metadata" />
                                         ) : (
@@ -162,16 +160,18 @@ const Trash: React.FC<TrashProps> = ({
 
                                         <p className="mt-1 text-[11px] text-[var(--text-secondary)]">删除于 {formatDeletedAt(entry.deletedAt)}</p>
 
-                                        <div className="mt-2 flex gap-2">
+                                        <div className="mt-2.5 flex gap-2">
                                             <button
+                                                type="button"
                                                 onClick={() => onRestore(entry.id)}
-                                                className="rounded-md bg-[var(--primary)] px-3 py-1 text-xs font-medium text-white hover:opacity-90"
+                                                className="ui-btn ui-btn-primary ui-btn-sm"
                                             >
                                                 恢复
                                             </button>
                                             <button
+                                                type="button"
                                                 onClick={() => setDeletingEntry(entry)}
-                                                className="rounded-md bg-red-500/10 px-3 py-1 text-xs font-medium text-red-500 hover:bg-red-500/20"
+                                                className="ui-btn ui-btn-danger ui-btn-sm"
                                             >
                                                 永久删除
                                             </button>
@@ -182,9 +182,9 @@ const Trash: React.FC<TrashProps> = ({
                         })}
                     </div>
                 ) : (
-                    <div className="py-16 text-center text-[var(--text-secondary)]">
-                        <p className="font-serif text-lg text-[var(--text-primary)]">回收站是空的</p>
-                        <p className="mt-1 text-sm">删除的相册和媒体会出现在这里。</p>
+                    <div className="mt-4 flex flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border)] px-6 py-16 text-center">
+                        <p className="text-sm font-medium text-[var(--text-primary)]">回收站是空的</p>
+                        <p className="mt-1 text-xs text-[var(--text-secondary)]">删除的相册和媒体会出现在这里。</p>
                     </div>
                 )}
             </div>

@@ -2,14 +2,24 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="回忆之廊：通过 URL 收藏和整理图片与视频的本地相册 PWA。" />
-    <title>回忆之廊</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="description" content="时光集 Reverie：通过 URL 收藏和整理图片与视频的本地相册 PWA，支持多端云同步。" />
+    <title>时光集 · Reverie</title>
     <script>
       (function () {
         var stored = null;
+        var themeKey = 'theme';
         try {
-          var raw = localStorage.getItem('theme');
+          var rawIdentity = localStorage.getItem('gallery-active-identity');
+          if (rawIdentity) {
+            var identity = JSON.parse(rawIdentity);
+            if (identity && identity.kind === 'account' && identity.userId) {
+              themeKey = 'gallery-a-' + String(identity.userId).replace(/[^A-Za-z0-9_-]/g, '_') + '-theme';
+            }
+          }
+        } catch (e) {}
+        try {
+          var raw = localStorage.getItem(themeKey);
           if (raw !== null) {
             try { stored = JSON.parse(raw); } catch (e) { stored = raw; }
           }
@@ -25,7 +35,10 @@
     <link rel="manifest" href="/manifest.json" />
     <link rel="icon" href="/icon.png" type="image/png" />
     <link rel="apple-touch-icon" href="/icon.png" />
-    <meta name="theme-color" content="#1e293b">
+    <meta name="theme-color" content="#f6f7f9">
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="时光集" />
 </head>
 <body class="bg-[var(--background)] text-[var(--text-primary)] antialiased">
     <div id="root"></div>

@@ -77,7 +77,7 @@ const Timeline: React.FC<TimelineProps> = ({ allImages, albums, onToast, mediaFi
 
     const loadMore = () => {
         setVisibleCount(prev => prev + PAGE_SIZE);
-    }
+    };
 
     const currentIndex = viewingImage ? filteredAllImages.findIndex(img => img.id === viewingImage.id) : -1;
     const hasNext = currentIndex < filteredAllImages.length - 1;
@@ -85,39 +85,43 @@ const Timeline: React.FC<TimelineProps> = ({ allImages, albums, onToast, mediaFi
 
     const filterButton = mediaFilter && onMediaFilterChange ? (
         <button
+            type="button"
             onClick={() => setShowFilter(prev => !prev)}
-            className={`p-2 rounded-full hover:bg-[var(--background-alt)] ${showFilter ? 'text-[var(--primary)]' : 'text-[var(--text-secondary)] hover:text-[var(--primary)]'}`}
+            className={`ui-icon-btn ${showFilter ? 'ui-icon-btn-active' : ''}`}
             title="筛选"
+            aria-label="筛选"
         >
-            <FilterIcon className="w-5 h-5" />
+            <FilterIcon className="h-5 w-5" />
         </button>
     ) : null;
 
     return (
         <>
-            <Header
-                title="时间线"
-                actions={filterButton}
-            />
-            {showFilter && mediaFilter && onMediaFilterChange && (
-                <div className="px-4 mb-2">
-                    <MediaFilterPanel images={allImages} value={mediaFilter} onChange={onMediaFilterChange} />
+            <Header title="时间线" actions={filterButton} />
+            <div className="mx-auto w-full max-w-[1280px] px-4 pb-28 pt-4 sm:px-6 lg:px-8">
+                <div className="mb-4 px-1">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.32em] text-[var(--text-secondary)]">Timeline</p>
+                    <p className="mt-1 text-xs text-[var(--text-secondary)]">按月份回看所有媒体 · {filteredAllImages.length} 项</p>
                 </div>
-            )}
-            <div className="p-4 space-y-8 pb-20">
+
+                {showFilter && mediaFilter && onMediaFilterChange && (
+                    <div className="mb-4">
+                        <MediaFilterPanel images={allImages} value={mediaFilter} onChange={onMediaFilterChange} />
+                    </div>
+                )}
+
                 {groupedImages.length > 0 ? (
-                    <>
+                    <div className="space-y-8">
                         {groupedImages.map(([month, images]) => (
-                            // Restored content-visibility: auto.
                             <div key={month} style={{ contentVisibility: 'auto', containIntrinsicSize: '500px' }}>
-                                <h2 className="text-xl font-bold mb-4 text-[var(--text-primary)]">{month}</h2>
-                                <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2">
+                                <h2 className="mb-3 text-lg font-semibold tracking-tight text-[var(--text-primary)]">{month}</h2>
+                                <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
                                     {images.map(image => (
-                                        <div key={image.id} className="media-cell relative group aspect-square cursor-pointer" onClick={() => setViewingImage(image)}>
+                                        <div key={image.id} className="media-cell group relative aspect-square cursor-pointer overflow-hidden rounded-[10px] bg-[var(--background-alt)]" onClick={() => setViewingImage(image)}>
                                             {resolveMediaType(image) === 'video' ? (
                                                 <video
                                                     src={image.url}
-                                                    className="w-full h-full object-cover rounded-md transition-transform duration-300 group-hover:scale-105 bg-black"
+                                                    className="h-full w-full bg-black object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                                                     muted
                                                     playsInline
                                                     preload="metadata"
@@ -128,38 +132,35 @@ const Timeline: React.FC<TimelineProps> = ({ allImages, albums, onToast, mediaFi
                                                     alt={image.title}
                                                     loading="eager"
                                                     decoding="async"
-                                                    className="w-full h-full object-cover rounded-md transition-transform duration-300 group-hover:scale-105"
+                                                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                                                     onError={(e) => {
                                                         const target = e.target as HTMLImageElement;
                                                         target.style.display = 'none';
                                                     }}
                                                 />
                                             )}
-                                            {resolveMediaType(image) === 'video' && <div className="absolute top-1.5 right-1.5 px-2 py-0.5 rounded-full bg-black/50 text-white text-[10px] font-semibold">VIDEO</div>}
+                                            {resolveMediaType(image) === 'video' && <div className="absolute right-1.5 top-1.5 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-semibold text-white">VIDEO</div>}
                                         </div>
                                     ))}
                                 </div>
                             </div>
                         ))}
                         {visibleCount < filteredAllImages.length && (
-                            <div className="mt-8 text-center">
-                                <button 
-                                    onClick={loadMore} 
-                                    className="px-6 py-2 bg-[var(--background-alt)] text-[var(--text-secondary)] rounded-full text-sm font-medium hover:bg-[var(--border)] transition-colors"
-                                >
+                            <div className="pt-2 text-center">
+                                <button type="button" onClick={loadMore} className="ui-btn ui-btn-secondary rounded-full">
                                     加载更多 ({filteredAllImages.length - visibleCount})
                                 </button>
                             </div>
                         )}
-                    </>
+                    </div>
                 ) : (
-                    <div className="text-center py-16 text-[var(--text-secondary)]">
-                        <p>这里还没有任何回忆。</p>
-                        <p className="mt-2">添加一些图片或视频，开始你的故事吧！</p>
+                    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border)] px-6 py-16 text-center">
+                        <p className="text-sm font-medium text-[var(--text-primary)]">这里还没有任何回忆</p>
+                        <p className="mt-1 text-xs text-[var(--text-secondary)]">添加一些图片或视频，开始你的故事。</p>
                     </div>
                 )}
             </div>
-             {viewingImage && (
+            {viewingImage && (
                 <ImageViewer
                     image={viewingImage}
                     albumName={findAlbumName(viewingImage)}

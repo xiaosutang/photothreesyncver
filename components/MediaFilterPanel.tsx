@@ -10,20 +10,6 @@ interface MediaFilterPanelProps {
     albumOptions?: Array<{ id: string; name: string }>;
 }
 
-const chipClass = (active: boolean) =>
-    `px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
-        active
-            ? 'bg-[var(--primary)] text-white border-transparent'
-            : 'bg-[var(--background-alt)] text-[var(--text-secondary)] border-[var(--border)]'
-    }`;
-
-const chipSmallClass = (active: boolean) =>
-    `px-2 py-1 rounded-md text-[11px] font-medium border transition-colors ${
-        active
-            ? 'bg-app-primary-10 text-[var(--primary)] border-app-primary-30'
-            : 'bg-[var(--background-alt)] text-[var(--text-secondary)] border-[var(--border)]'
-    }`;
-
 const typeOptions: Array<{ label: string; value: MediaFilterType }> = [
     { label: '全部', value: 'all' },
     { label: '图片', value: 'image' },
@@ -34,7 +20,6 @@ const MediaFilterPanel: React.FC<MediaFilterPanelProps> = ({ images, value, onCh
     const dateKeys = useMemo(() => getAvailableDateKeys(images), [images]);
     const hasDates = dateKeys.length > 0;
 
-    // Collect all available tags in current list of images
     const availableTags = useMemo(() => {
         const tagsSet = new Set<string>();
         images.forEach(img => {
@@ -91,13 +76,11 @@ const MediaFilterPanel: React.FC<MediaFilterPanelProps> = ({ images, value, onCh
             const next = { ...value };
             if (editingField === 'start') {
                 next.dateStart = date;
-                // If end is before start, also clear end
                 if (next.dateEnd && date > next.dateEnd) {
                     next.dateEnd = undefined;
                 }
             } else {
                 next.dateEnd = date;
-                // If start is after end, swap
                 if (next.dateStart && date < next.dateStart) {
                     next.dateEnd = next.dateStart;
                     next.dateStart = date;
@@ -111,40 +94,36 @@ const MediaFilterPanel: React.FC<MediaFilterPanelProps> = ({ images, value, onCh
         setEditingField(editing);
     };
 
-    // Determine calendar mode
     const calendarMode = value.dateMode === 'single' ? 'single' : 'range';
 
     return (
-        <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 sm:p-4 space-y-3">
+        <div className="ui-card space-y-3 p-3.5 sm:p-4">
             <div className="flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-[var(--text-primary)]">筛选</h3>
-                <button onClick={reset} className="text-xs text-[var(--primary)] hover:underline">重置</button>
+                <button type="button" onClick={reset} className="text-xs font-medium text-[var(--primary)] hover:underline">重置</button>
             </div>
 
-            {/* Type filters */}
             <div className="flex flex-wrap gap-2">
                 {typeOptions.map(option => (
                     <button
                         key={option.value}
+                        type="button"
                         onClick={() => setType(option.value)}
-                        className={chipClass(value.type === option.value)}
+                        className={`ui-chip ${value.type === option.value ? 'ui-chip-active' : ''}`}
                     >
                         {option.label}
                     </button>
                 ))}
             </div>
 
-            {/* Album filter (only shown by pages that provide album options) */}
             {albumOptions && albumOptions.length > 0 && (
-                <div className="space-y-1.5 border-t border-[var(--border)] pt-2.5">
-                    <label htmlFor="media-filter-album" className="block text-xs font-medium text-[var(--text-secondary)]">
-                        所属相册
-                    </label>
+                <div className="space-y-1.5 border-t border-[var(--border)] pt-3">
+                    <label htmlFor="media-filter-album" className="ui-label !mb-0">所属相册</label>
                     <select
                         id="media-filter-album"
                         value={value.albumId || ''}
                         onChange={(e) => onChange({ ...value, albumId: e.target.value || undefined })}
-                        className="w-full rounded-lg border border-[var(--border)] bg-[var(--background-alt)] px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
+                        className="ui-input"
                     >
                         <option value="">全部相册</option>
                         {albumOptions.map(album => (
@@ -154,31 +133,27 @@ const MediaFilterPanel: React.FC<MediaFilterPanelProps> = ({ images, value, onCh
                 </div>
             )}
 
-            {/* Tags filter */}
             {displayTags.length > 0 && (
-                <div className="space-y-1.5 border-t border-[var(--border)] pt-2.5">
+                <div className="space-y-1.5 border-t border-[var(--border)] pt-3">
                     <div className="flex items-center justify-between">
-                        <span className="text-xs text-[var(--text-secondary)] font-medium">
+                        <span className="text-xs font-medium text-[var(--text-secondary)]">
                             标签筛选{selectedTags.length > 0 ? `（已选 ${selectedTags.length}，需同时包含）` : ''}
                         </span>
                         {selectedTags.length > 0 && (
-                            <button onClick={clearTags} className="text-[11px] text-[var(--primary)] hover:underline">
+                            <button type="button" onClick={clearTags} className="text-[11px] font-medium text-[var(--primary)] hover:underline">
                                 清除
                             </button>
                         )}
                     </div>
-                    <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto pr-1">
+                    <div className="flex max-h-24 flex-wrap gap-1.5 overflow-y-auto pr-1">
                         {displayTags.map(tag => {
                             const isSelected = selectedTagKeys.has(tag.toLowerCase());
                             return (
                                 <button
                                     key={tag}
+                                    type="button"
                                     onClick={() => toggleTag(tag)}
-                                    className={`px-2.5 py-1 rounded-md text-xs transition-colors border ${
-                                        isSelected
-                                            ? 'bg-[var(--primary)] text-white border-transparent'
-                                            : 'bg-[var(--background-alt)] text-[var(--text-secondary)] border-[var(--border)] hover:border-app-primary-50'
-                                    }`}
+                                    className={`ui-chip !px-2.5 !py-1 !text-[11px] ${isSelected ? 'ui-chip-active' : ''}`}
                                 >
                                     #{tag}{isSelected ? ' ✓' : ''}
                                 </button>
@@ -188,20 +163,21 @@ const MediaFilterPanel: React.FC<MediaFilterPanelProps> = ({ images, value, onCh
                 </div>
             )}
 
-            {/* Date filter */}
-            <div className="space-y-2">
+            <div className="space-y-2 border-t border-[var(--border)] pt-3">
                 <div className="flex items-center justify-between">
-                    <span className="text-xs text-[var(--text-secondary)] font-medium">日期</span>
-                    <div className="flex gap-1">
+                    <span className="text-xs font-medium text-[var(--text-secondary)]">日期</span>
+                    <div className="ui-segment">
                         <button
+                            type="button"
                             onClick={() => setDateMode('range')}
-                            className={chipSmallClass(value.dateMode === 'range' || !value.dateMode)}
+                            className={`ui-segment-btn ${value.dateMode === 'range' || !value.dateMode ? 'ui-segment-btn-active' : ''}`}
                         >
                             范围
                         </button>
                         <button
+                            type="button"
                             onClick={() => setDateMode('single')}
-                            className={chipSmallClass(value.dateMode === 'single')}
+                            className={`ui-segment-btn ${value.dateMode === 'single' ? 'ui-segment-btn-active' : ''}`}
                         >
                             单日
                         </button>
@@ -210,44 +186,33 @@ const MediaFilterPanel: React.FC<MediaFilterPanelProps> = ({ images, value, onCh
 
                 {hasDates ? (
                     <>
-                        {/* Quick date buttons */}
                         {value.dateMode === 'range' ? (
                             <div className="flex gap-2">
                                 <button
+                                    type="button"
                                     onClick={() => { setEditingField('start'); setShowCalendar(true); }}
-                                    className={`flex-1 px-3 py-2 text-xs border rounded-lg transition-colors ${
-                                        value.dateStart
-                                            ? 'border-[var(--primary)] text-[var(--primary)] bg-app-primary-5'
-                                            : 'border-dashed border-[var(--border)] text-[var(--text-secondary)] hover:border-[var(--primary)]'
-                                    }`}
+                                    className={`ui-btn ui-btn-sm flex-1 ${value.dateStart ? 'ui-btn-primary' : 'ui-btn-secondary'}`}
                                 >
                                     {value.dateStart || '开始日期'}
                                 </button>
                                 <button
+                                    type="button"
                                     onClick={() => { setEditingField('end'); setShowCalendar(true); }}
-                                    className={`flex-1 px-3 py-2 text-xs border rounded-lg transition-colors ${
-                                        value.dateEnd
-                                            ? 'border-[var(--primary)] text-[var(--primary)] bg-app-primary-5'
-                                            : 'border-dashed border-[var(--border)] text-[var(--text-secondary)] hover:border-[var(--primary)]'
-                                    }`}
+                                    className={`ui-btn ui-btn-sm flex-1 ${value.dateEnd ? 'ui-btn-primary' : 'ui-btn-secondary'}`}
                                 >
                                     {value.dateEnd || '结束日期'}
                                 </button>
                             </div>
                         ) : (
                             <button
+                                type="button"
                                 onClick={() => setShowCalendar(true)}
-                                className={`w-full px-3 py-2 text-xs border rounded-lg transition-colors ${
-                                    value.dateSingle
-                                        ? 'border-[var(--primary)] text-[var(--primary)] bg-app-primary-5'
-                                        : 'border-dashed border-[var(--border)] text-[var(--text-secondary)] hover:border-[var(--primary)]'
-                                }`}
+                                className={`ui-btn ui-btn-sm w-full ${value.dateSingle ? 'ui-btn-primary' : 'ui-btn-secondary'}`}
                             >
                                 {value.dateSingle || '选择日期'}
                             </button>
                         )}
 
-                        {/* Calendar */}
                         {showCalendar && (
                             <div className="relative z-10">
                                 <CalendarPicker
@@ -262,8 +227,9 @@ const MediaFilterPanel: React.FC<MediaFilterPanelProps> = ({ images, value, onCh
                                 />
                                 <div className="mt-2 text-center">
                                     <button
+                                        type="button"
                                         onClick={() => setShowCalendar(false)}
-                                        className="text-xs text-[var(--text-secondary)] hover:text-[var(--primary)]"
+                                        className="text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                                     >
                                         收起日历
                                     </button>
@@ -271,13 +237,11 @@ const MediaFilterPanel: React.FC<MediaFilterPanelProps> = ({ images, value, onCh
                             </div>
                         )}
 
-                        {/* Show selected dates summary */}
                         {!showCalendar && (value.dateStart || value.dateEnd || value.dateSingle) && (
-                            <div className="text-[11px] text-[var(--text-secondary)] text-center">
+                            <div className="text-center text-[11px] text-[var(--text-secondary)]">
                                 {value.dateMode === 'single'
                                     ? `筛选: ${value.dateSingle}`
-                                    : `范围: ${value.dateStart || '...'} ~ ${value.dateEnd || '...'}`
-                                }
+                                    : `范围: ${value.dateStart || '...'} ~ ${value.dateEnd || '...'}`}
                             </div>
                         )}
                     </>
