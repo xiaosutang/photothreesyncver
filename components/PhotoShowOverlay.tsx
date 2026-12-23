@@ -64,21 +64,48 @@ const CURATED_LANDSCAPES = [
 const STAR_COLORS = ['#f7d58b', '#f2b8c6', '#a9d6e5', '#c9b8f0', '#b8e0c2', '#ffffff'];
 
 interface RowConfig {
-  height: string;
   width: string;
+  wideWidth: string;
   duration: number;
   direction: 'left' | 'right';
-  back: boolean;
+  blur: number;
+  opacity: number;
 }
 
-const ROW_CONFIGS: RowConfig[] = [
-  { height: 'h-20 sm:h-32', width: 'w-32 sm:w-52', duration: 96, direction: 'right', back: true },
-  { height: 'h-24 sm:h-44', width: 'w-36 sm:w-64', duration: 68, direction: 'left', back: false },
-  { height: 'h-20 sm:h-36', width: 'w-32 sm:w-52', duration: 108, direction: 'right', back: true },
-  { height: 'h-28 sm:h-48', width: 'w-40 sm:w-64', duration: 60, direction: 'left', back: false },
-  { height: 'h-20 sm:h-32', width: 'w-32 sm:w-52', duration: 116, direction: 'left', back: true },
-  { height: 'h-24 sm:h-40', width: 'w-36 sm:w-60', duration: 76, direction: 'right', back: false },
+const MOBILE_ROWS: RowConfig[] = [
+  { width: 'w-32', wideWidth: 'w-44', duration: 96, direction: 'left', blur: 2.5, opacity: 0.42 },
+  { width: 'w-36', wideWidth: 'w-48', duration: 110, direction: 'right', blur: 2, opacity: 0.38 },
+  { width: 'w-28', wideWidth: 'w-40', duration: 102, direction: 'left', blur: 3, opacity: 0.34 },
+  { width: 'w-36', wideWidth: 'w-52', duration: 118, direction: 'right', blur: 2.5, opacity: 0.42 },
 ];
+
+const DESKTOP_ROWS: RowConfig[] = [
+  { width: 'w-44', wideWidth: 'w-64', duration: 104, direction: 'right', blur: 3, opacity: 0.4 },
+  { width: 'w-52', wideWidth: 'w-72', duration: 84, direction: 'left', blur: 2.5, opacity: 0.36 },
+  { width: 'w-40', wideWidth: 'w-60', duration: 118, direction: 'right', blur: 3.5, opacity: 0.34 },
+  { width: 'w-56', wideWidth: 'w-72', duration: 78, direction: 'left', blur: 2.5, opacity: 0.38 },
+  { width: 'w-44', wideWidth: 'w-64', duration: 126, direction: 'left', blur: 3, opacity: 0.34 },
+  { width: 'w-52', wideWidth: 'w-72', duration: 88, direction: 'right', blur: 2.5, opacity: 0.4 },
+];
+
+const useIsMobile = (): boolean => {
+  const [mobile, setMobile] = useState(() => (
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(max-width: 639px)').matches
+      : false
+  ));
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const query = window.matchMedia('(max-width: 639px)');
+    const handleChange = () => setMobile(query.matches);
+    handleChange();
+    query.addEventListener('change', handleChange);
+    return () => query.removeEventListener('change', handleChange);
+  }, []);
+
+  return mobile;
+};
 
 const shuffle = <T,>(items: T[]): T[] => {
   const copy = [...items];
@@ -152,15 +179,18 @@ interface BuiltRow {
   rowIndex: number;
 }
 
-const buildRows = (pool: string[]): BuiltRow[] => {
+const buildRows = (pool: string[], configs: RowConfig[], minRepeat: number): BuiltRow[] => {
   if (pool.length === 0) return [];
-  const rowCount = Math.min(ROW_CONFIGS.length, Math.max(1, pool.length));
+  const rowCount = configs.length;
   const buckets: string[][] = Array.from({ length: rowCount }, () => []);
   pool.forEach((url, index) => buckets[index % rowCount].push(url));
+  buckets.forEach((bucket, index) => {
+    if (bucket.length === 0) bucket.push(pool[index % pool.length]);
+  });
 
   return buckets.map((bucket, rowIndex) => {
-    const config = ROW_CONFIGS[rowIndex % ROW_CONFIGS.length];
-    const repeatCount = Math.max(bucket.length, config.back ? 10 : 8);
+    const config = configs[rowIndex % configs.length];
+    const repeatCount = Math.max(bucket.length, minRepeat);
     const items = Array.from({ length: repeatCount }, (_, index) => bucket[index % bucket.length]);
     return { items, config, rowIndex };
   });
@@ -170,14 +200,13 @@ const PhotoShowCell: React.FC<{
   url: string;
   index: number;
   widthClass: string;
-  heightClass: string;
   eager: boolean;
-}> = ({ url, index, widthClass, heightClass, eager }) => {
+}> = ({ url, index, widthClass, eager }) => {
   const [status, setStatus] = useState<'loading' | 'loaded' | 'error'>('loading');
   const starColor = STAR_COLORS[index % STAR_COLORS.length];
 
   return (
-    <div className={`relative shrink-0 overflow-hidden rounded-xl border border-white/10 bg-white/[0.04] shadow-[0_14px_34px_-18px_rgba(0,0,0,0.9)] sm:rounded-2xl ${widthClass} ${heightClass}`}>
+    <div className={`relative h-full shrink-0 overflow-hidden rounded-xl border border-white/10 bg-white/[0.04] shadow-[0_14px_34px_-18px_rgba(0,0,0,0.9)] sm:rounded-2xl ${widthClass}`}>
       <div className="absolute inset-0 flex items-center justify-center">
         <svg
           viewBox="0 0 24 24"
@@ -214,32 +243,49 @@ const PhotoShowOverlay: React.FC<PhotoShowOverlayProps> = ({
   showTitle,
   onClose,
 }) => {
+  const isMobile = useIsMobile();
   const [leaving, setLeaving] = useState(false);
-  const [paused, setPaused] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  const [userPaused, setUserPaused] = useState(false);
+  const [controlsVisible, setControlsVisible] = useState(true);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [previousIndex, setPreviousIndex] = useState<number | null>(null);
+  const [slideToken, setSlideToken] = useState(0);
   const leavingRef = useRef(false);
   const closeTimerRef = useRef<number | null>(null);
+  const controlsTimerRef = useRef<number | null>(null);
+  const activeIndexRef = useRef(0);
+  const remainingRef = useRef<number | null>(null);
+  const lastDurationRef = useRef<number | null>(null);
+  const startedAtRef = useRef(0);
+  const timerRef = useRef<number | null>(null);
 
   const duration = durationSeconds === null
     ? null
     : Math.max(1, Math.round(durationSeconds));
   const targetCount = Math.max(1, Math.round(photoCount));
+  const active = !hidden && !userPaused;
 
-  const rows = useMemo(() => {
+  const pool = useMemo(() => {
     const libraryUrls = readLibraryImageUrls(mode === 'splash');
-    const pool = libraryUrls.length > 0
+    return libraryUrls.length > 0
       ? shuffle(libraryUrls).slice(0, targetCount)
       : buildLandscapePool(targetCount);
-    return buildRows(pool);
   }, [mode, targetCount]);
 
-  const particles = useMemo(() => Array.from({ length: 26 }, (_, index) => ({
+  const rows = useMemo(() => {
+    const configs = isMobile ? MOBILE_ROWS : DESKTOP_ROWS;
+    return buildRows(pool, configs, isMobile ? 8 : 10);
+  }, [pool, isMobile]);
+
+  const particles = useMemo(() => Array.from({ length: 24 }, (_, index) => ({
     left: `${Math.random() * 100}%`,
     top: `${Math.random() * 100}%`,
     size: 2 + Math.random() * 4.5,
     delay: `${Math.random() * 6}s`,
     duration: `${2.8 + Math.random() * 3.4}s`,
     color: STAR_COLORS[index % STAR_COLORS.length],
-    opacity: 0.25 + Math.random() * 0.5,
+    opacity: 0.22 + Math.random() * 0.45,
   })), []);
 
   const requestClose = useCallback(() => {
@@ -249,12 +295,21 @@ const PhotoShowOverlay: React.FC<PhotoShowOverlayProps> = ({
     closeTimerRef.current = window.setTimeout(onClose, 450);
   }, [onClose]);
 
+  const showControls = useCallback(() => {
+    setControlsVisible(true);
+    if (controlsTimerRef.current !== null) window.clearTimeout(controlsTimerRef.current);
+    controlsTimerRef.current = window.setTimeout(() => setControlsVisible(false), 2600);
+  }, []);
+
   useEffect(() => () => {
     if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
+    if (controlsTimerRef.current !== null) window.clearTimeout(controlsTimerRef.current);
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
   }, []);
 
   useEffect(() => {
-    const handleVisibility = () => setPaused(document.visibilityState === 'hidden');
+    const handleVisibility = () => setHidden(document.visibilityState === 'hidden');
+    handleVisibility();
     document.addEventListener('visibilitychange', handleVisibility);
     return () => document.removeEventListener('visibilitychange', handleVisibility);
   }, []);
@@ -276,72 +331,110 @@ const PhotoShowOverlay: React.FC<PhotoShowOverlayProps> = ({
   }, [requestClose]);
 
   useEffect(() => {
-    if (duration === null) return;
-    let timer: number | null = null;
-    let remaining = duration * 1000;
-    let startedAt = Date.now();
-
-    const schedule = () => {
-      startedAt = Date.now();
-      timer = window.setTimeout(requestClose, remaining);
+    showControls();
+    const handleActivity = () => showControls();
+    window.addEventListener('mousemove', handleActivity);
+    window.addEventListener('touchstart', handleActivity, { passive: true });
+    return () => {
+      window.removeEventListener('mousemove', handleActivity);
+      window.removeEventListener('touchstart', handleActivity);
     };
+  }, [showControls]);
 
-    const handleVisibility = () => {
-      const hidden = document.visibilityState === 'hidden';
-      setPaused(hidden);
-      if (hidden) {
-        if (timer !== null) {
-          window.clearTimeout(timer);
-          timer = null;
-        }
-        remaining = Math.max(0, remaining - (Date.now() - startedAt));
-      } else if (timer === null) {
-        if (remaining <= 0) requestClose();
-        else schedule();
+  useEffect(() => {
+    activeIndexRef.current = activeIndex;
+  }, [activeIndex]);
+
+  useEffect(() => {
+    if (!active || pool.length <= 1) return;
+    const interval = window.setInterval(() => {
+      const previous = activeIndexRef.current;
+      const next = (previous + 1) % pool.length;
+      activeIndexRef.current = next;
+      setPreviousIndex(previous);
+      setActiveIndex(next);
+      setSlideToken((token) => token + 1);
+    }, 4800);
+    return () => window.clearInterval(interval);
+  }, [active, pool.length]);
+
+  useEffect(() => {
+    if (duration === null) {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+      remainingRef.current = null;
+      lastDurationRef.current = null;
+      startedAtRef.current = 0;
+      return;
+    }
+
+    if (lastDurationRef.current !== duration || remainingRef.current === null) {
+      remainingRef.current = duration * 1000;
+      lastDurationRef.current = duration;
+      startedAtRef.current = 0;
+    }
+
+    if (active) {
+      startedAtRef.current = Date.now();
+      timerRef.current = window.setTimeout(requestClose, Math.max(0, remainingRef.current));
+    } else if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+
+    return () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+      if (startedAtRef.current > 0) {
+        remainingRef.current = Math.max(0, (remainingRef.current ?? 0) - (Date.now() - startedAtRef.current));
+        startedAtRef.current = 0;
       }
     };
+  }, [active, duration, requestClose]);
 
-    schedule();
-    document.addEventListener('visibilitychange', handleVisibility);
-    return () => {
-      if (timer !== null) window.clearTimeout(timer);
-      document.removeEventListener('visibilitychange', handleVisibility);
-    };
-  }, [duration, requestClose]);
+  const currentUrl = pool[activeIndex] || pool[0];
+  const previousUrl = previousIndex !== null ? pool[previousIndex] : null;
 
   return (
     <div
-      className={`fixed inset-0 z-[300] overflow-hidden bg-[#07080a] text-white ${paused ? 'photo-show-paused' : ''} ${leaving ? 'photo-show-outro' : ''}`}
-      onClick={mode === 'splash' ? requestClose : undefined}
+      className={`photo-show-root fixed inset-0 z-[300] h-screen h-[100dvh] w-screen overflow-hidden bg-[#07080a] text-white ${active ? '' : 'photo-show-paused'} ${leaving ? 'photo-show-outro' : ''}`}
+      onClick={mode === 'splash' ? requestClose : () => setUserPaused((paused) => !paused)}
       role={mode === 'appreciate' ? 'dialog' : 'presentation'}
       aria-modal={mode === 'appreciate' ? true : undefined}
       aria-label={mode === 'appreciate' ? '沉浸欣赏' : undefined}
     >
-      <div className="absolute inset-0 flex flex-col justify-center gap-2.5 py-10 sm:gap-3">
+      <div className="absolute inset-0 z-0 flex flex-col gap-2 py-2 sm:gap-3 sm:py-3">
         {rows.map(({ items, config, rowIndex }) => {
           const directionClass = config.direction === 'left' ? 'photo-show-row-left' : 'photo-show-row-right';
           return (
             <div
               key={rowIndex}
-              className="overflow-hidden"
+              className="min-h-0 flex-1 overflow-hidden"
               style={{
                 maskImage: 'linear-gradient(90deg, transparent, black 7%, black 93%, transparent)',
                 WebkitMaskImage: 'linear-gradient(90deg, transparent, black 7%, black 93%, transparent)',
               }}
             >
               <div
-                className={`photo-show-row ${directionClass} ${config.back ? 'photo-show-row-back' : ''}`}
-                style={{ ['--row-duration' as string]: `${config.duration}s` }}
+                className={`photo-show-row ${directionClass}`}
+                style={{
+                  ['--row-duration' as string]: `${config.duration}s`,
+                  opacity: config.opacity,
+                  filter: `blur(${config.blur}px) brightness(0.62) saturate(0.85)`,
+                }}
               >
                 {[0, 1].map((copy) => (
-                  <div key={copy} className="flex shrink-0 gap-2.5 pr-2.5 sm:gap-3 sm:pr-3" aria-hidden={copy === 1 ? true : undefined}>
+                  <div key={copy} className="flex h-full shrink-0 gap-2.5 pr-2.5 sm:gap-3 sm:pr-3" aria-hidden={copy === 1 ? true : undefined}>
                     {items.map((url, itemIndex) => (
                       <PhotoShowCell
                         key={`${rowIndex}-${copy}-${itemIndex}-${url}`}
                         url={url}
                         index={itemIndex + rowIndex * 3}
-                        widthClass={config.width}
-                        heightClass={config.height}
+                        widthClass={itemIndex % 5 === 2 ? config.wideWidth : config.width}
                         eager={rowIndex < 2 && copy === 0 && itemIndex < 4}
                       />
                     ))}
@@ -353,10 +446,10 @@ const PhotoShowOverlay: React.FC<PhotoShowOverlayProps> = ({
         })}
       </div>
 
-      <div className="photo-show-vignette pointer-events-none absolute inset-0" />
-      <div className="photo-show-grain pointer-events-none absolute inset-0" />
+      <div className="photo-show-vignette pointer-events-none absolute inset-0 z-10" />
+      <div className="photo-show-grain pointer-events-none absolute inset-0 z-10" />
 
-      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+      <div className="pointer-events-none absolute inset-0 z-[12] overflow-hidden">
         {particles.map((particle, index) => (
           <svg
             key={index}
@@ -380,63 +473,75 @@ const PhotoShowOverlay: React.FC<PhotoShowOverlayProps> = ({
         ))}
       </div>
 
+      <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center px-4 sm:px-10">
+        <div className="relative w-full max-w-[min(94vw,1060px)]">
+          <div className="relative h-[54dvh] w-full overflow-hidden rounded-[22px] border border-white/15 bg-[#0a0b0d] shadow-[0_36px_90px_-32px_rgba(0,0,0,0.95)] sm:h-[64dvh] sm:rounded-[28px]">
+            {previousUrl && (
+              <div key={`prev-${previousIndex}-${slideToken}`} className="absolute inset-0">
+                <img src={previousUrl} alt="" className="absolute inset-0 h-full w-full scale-110 object-cover opacity-45 blur-2xl" aria-hidden="true" />
+                <img src={previousUrl} alt="" className="relative h-full w-full object-contain" />
+              </div>
+            )}
+            <div key={`cur-${activeIndex}-${slideToken}`} className="photo-show-main-slide absolute inset-0">
+              <img src={currentUrl} alt="" className="absolute inset-0 h-full w-full scale-110 object-cover opacity-45 blur-2xl" aria-hidden="true" />
+              <img src={currentUrl} alt="" className="photo-show-kenburns relative h-full w-full object-contain" />
+            </div>
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-black/5 to-black/25" />
+
+            {showTitle && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
+                <p className="photo-show-reveal text-[10px] font-medium uppercase tracking-[0.62em] text-white/60 sm:text-[11px]" style={{ animationDelay: '120ms' }}>
+                  Reverie
+                </p>
+                <div className="photo-show-reveal mt-4 flex items-center gap-3 sm:mt-5" style={{ animationDelay: '220ms' }}>
+                  <span className="h-px w-9 bg-white/35 sm:w-14" />
+                  <svg viewBox="0 0 24 24" className="h-3 w-3 text-white/80" fill="currentColor" aria-hidden="true">
+                    <path d="M12 1.6l2.6 7.1 7.1 2.6-7.1 2.6L12 21l-2.6-7.1-7.1-2.6 7.1-2.6L12 1.6z" />
+                  </svg>
+                  <span className="h-px w-9 bg-white/35 sm:w-14" />
+                </div>
+                <h1
+                  className="photo-show-reveal mt-4 font-display text-4xl font-medium tracking-[0.08em] text-white drop-shadow-[0_6px_40px_rgba(0,0,0,0.7)] sm:text-6xl lg:text-7xl"
+                  style={{ animationDelay: '320ms' }}
+                >
+                  时光集
+                </h1>
+                <p className="photo-show-reveal mt-4 text-[11px] tracking-[0.42em] text-white/70 sm:mt-5 sm:text-xs" style={{ animationDelay: '460ms' }}>
+                  珍藏每一刻
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {!showTitle && !userPaused && (
+        <div className="pointer-events-none absolute left-5 top-[calc(1.5rem+var(--safe-top))] z-30 flex items-center gap-2 text-white/55 sm:left-8 sm:top-[calc(2.25rem+var(--safe-top))]">
+          <span className="font-display text-sm font-medium tracking-[0.2em]">时光集</span>
+          <span className="h-1 w-1 rounded-full bg-white/40" />
+          <span className="text-[10px] uppercase tracking-[0.3em]">Reverie</span>
+        </div>
+      )}
+
+      {userPaused && (
+        <div className="pointer-events-none absolute left-5 top-[calc(1.25rem+var(--safe-top))] z-30 flex h-9 items-center gap-1.5 rounded-full border border-white/15 bg-black/30 px-3 text-white/80 backdrop-blur-md sm:left-8 sm:top-[calc(2rem+var(--safe-top))]">
+          <span className="h-3 w-[3px] rounded-full bg-current" />
+          <span className="h-3 w-[3px] rounded-full bg-current" />
+          <span className="text-[10px] uppercase tracking-[0.25em]">Paused</span>
+        </div>
+      )}
+
       <button
         type="button"
         onClick={(event) => {
           event.stopPropagation();
           requestClose();
         }}
-        className="photo-show-close flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-black/25 text-white/75 backdrop-blur-md transition-colors hover:bg-black/45 hover:text-white"
+        className={`photo-show-close flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-black/25 text-white/75 backdrop-blur-md transition-all duration-300 hover:bg-black/45 hover:text-white ${controlsVisible ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
         aria-label="退出全屏"
       >
         <CloseIcon className="h-5 w-5" />
       </button>
-
-      {showTitle ? (
-        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
-          <p className="photo-show-reveal text-[10px] font-medium uppercase tracking-[0.62em] text-white/55 sm:text-[11px]" style={{ animationDelay: '120ms' }}>
-            Reverie
-          </p>
-          <div className="photo-show-reveal mt-5 flex items-center gap-3" style={{ animationDelay: '220ms' }}>
-            <span className="h-px w-10 bg-white/30 sm:w-14" />
-            <svg viewBox="0 0 24 24" className="h-3 w-3 text-white/75" fill="currentColor" aria-hidden="true">
-              <path d="M12 1.6l2.6 7.1 7.1 2.6-7.1 2.6L12 21l-2.6-7.1-7.1-2.6 7.1-2.6L12 1.6z" />
-            </svg>
-            <span className="h-px w-10 bg-white/30 sm:w-14" />
-          </div>
-          <h1
-            className="photo-show-reveal mt-4 font-display text-5xl font-medium tracking-[0.08em] text-white drop-shadow-[0_6px_40px_rgba(0,0,0,0.65)] sm:text-7xl lg:text-8xl"
-            style={{ animationDelay: '320ms' }}
-          >
-            时光集
-          </h1>
-          <p className="photo-show-reveal mt-5 text-[11px] tracking-[0.42em] text-white/65 sm:text-xs" style={{ animationDelay: '460ms' }}>
-            珍藏每一刻
-          </p>
-        </div>
-      ) : (
-        <div className="pointer-events-none absolute left-5 top-[calc(1.5rem+var(--safe-top))] flex items-center gap-2 text-white/50 sm:left-8 sm:top-[calc(2.25rem+var(--safe-top))]">
-          <span className="font-display text-sm tracking-[0.2em]">时光集</span>
-          <span className="h-1 w-1 rounded-full bg-white/40" />
-          <span className="text-[10px] uppercase tracking-[0.3em]">Reverie</span>
-        </div>
-      )}
-
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-6 pb-[calc(1.75rem+var(--safe-bottom))] sm:px-10">
-        {duration !== null && (
-          <div className="mx-auto mb-4 h-[2px] w-full max-w-md overflow-hidden rounded-full bg-white/15">
-            <div
-              className="photo-show-progress h-full rounded-full bg-white/85"
-              style={{ animationDuration: `${duration}s` }}
-            />
-          </div>
-        )}
-        <p className="text-center text-[10px] uppercase tracking-[0.32em] text-white/40">
-          {mode === 'splash'
-            ? '点击任意处跳过'
-            : (duration === null ? '按 Esc 或右上角退出' : `${duration} 秒后自动退出 · Esc 可提前退出`)}
-        </p>
-      </div>
     </div>
   );
 };

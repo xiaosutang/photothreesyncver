@@ -117,6 +117,25 @@ const Settings: React.FC<SettingsProps> = ({
     const [appreciateCountInput, setAppreciateCountInput] = useState(String(appreciateCount));
     const [appreciateShowTitle, setAppreciateShowTitle] = useLocalStorage<boolean>(STORAGE_KEYS.appreciateShowTitle, DEFAULT_APPRECIATE_SHOW_TITLE);
     const [isAppreciating, setIsAppreciating] = useState(false);
+    const closeAppreciation = useCallback(() => setIsAppreciating(false), []);
+
+    const handleEnterAppreciation = () => {
+        setIsAppreciating(true);
+        const root = document.documentElement as HTMLElement & {
+            webkitRequestFullscreen?: () => Promise<void> | void;
+        };
+        try {
+            if (typeof root.requestFullscreen === 'function') {
+                const result = root.requestFullscreen();
+                if (result && typeof result.catch === 'function') void result.catch(() => {});
+            } else if (typeof root.webkitRequestFullscreen === 'function') {
+                const result = root.webkitRequestFullscreen();
+                if (result && typeof (result as Promise<void>).catch === 'function') void (result as Promise<void>).catch(() => {});
+            }
+        } catch {
+            // CSS fullscreen fallback when the browser blocks Fullscreen API.
+        }
+    };
 
     useEffect(() => {
         setIntroDurationInput(String(introDuration));
@@ -625,11 +644,11 @@ const Settings: React.FC<SettingsProps> = ({
                             <Toggle checked={appreciateShowTitle} onChange={() => setAppreciateShowTitle(!appreciateShowTitle)} ariaLabel="切换欣赏模式应用大字" />
                         </div>
                         <div className="px-4 py-3.5 sm:px-5">
-                            <button type="button" onClick={() => setIsAppreciating(true)} className="ui-btn ui-btn-primary ui-btn-lg w-full">
+                            <button type="button" onClick={handleEnterAppreciation} className="ui-btn ui-btn-primary ui-btn-lg w-full">
                                 进入全屏欣赏
                             </button>
                             <p className="mt-2 text-center text-[11px] text-[var(--text-secondary)]">
-                                全屏展示随机照片，Esc 或右上角按钮可退出。
+                                进入后点击画面可暂停/继续，Esc 或右上角按钮可退出。
                             </p>
                         </div>
                     </div>
@@ -793,7 +812,7 @@ const Settings: React.FC<SettingsProps> = ({
                     durationSeconds={appreciateDuration === 0 ? null : appreciateDuration}
                     photoCount={appreciateCount}
                     showTitle={appreciateShowTitle}
-                    onClose={() => setIsAppreciating(false)}
+                    onClose={closeAppreciation}
                 />
             )}
         </>

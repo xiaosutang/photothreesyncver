@@ -1,5 +1,5 @@
-const CACHE_NAME = 'reverie-v4';
-const APP_SHELL = ['/', '/index.html', '/manifest.json', '/icon.png', '/placeholder.svg'];
+const CACHE_NAME = 'reverie-v5';
+const APP_SHELL = ['/', '/index.html', '/manifest.json', '/icon.png', '/placeholder.svg', '/fonts/reverie-display.woff2'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -37,7 +37,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (url.pathname.startsWith('/assets/') || ['/manifest.json', '/icon.png', '/placeholder.svg'].includes(url.pathname)) {
+  if (url.pathname.startsWith('/assets/') || ['/manifest.json', '/icon.png', '/placeholder.svg', '/fonts/reverie-display.woff2'].includes(url.pathname)) {
     event.respondWith(
       caches.match(request).then((cached) => {
         if (cached) return cached;

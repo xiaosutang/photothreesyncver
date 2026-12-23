@@ -23,6 +23,7 @@ module.exports = {
         ],
         serif: ['"Iowan Old Style"', '"Palatino Linotype"', '"Songti SC"', 'Georgia', 'serif'],
         display: [
+          '"Reverie Display"',
           '"Bodoni 72"',
           '"Didot"',
           '"Playfair Display"',
