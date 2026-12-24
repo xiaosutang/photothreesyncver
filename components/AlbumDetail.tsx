@@ -22,6 +22,7 @@ import { resolveMediaType } from './utils/media';
 import MediaFilterPanel from './MediaFilterPanel';
 import { applyMediaFilters, defaultMediaFilter, MediaFilterState } from './utils/mediaFilter';
 import { preloadImageUrls } from './utils/imagePreload';
+import { copyTextToClipboard } from './utils/clipboard';
 
 interface AlbumDetailProps {
     album: Album;
@@ -156,13 +157,16 @@ const AlbumDetail: React.FC<AlbumDetailProps> = ({
         toggleSelectionMode();
     };
 
-    const handleBatchCopyLinks = () => {
+    const handleBatchCopyLinks = async () => {
         const selectedImages = album.images.filter(img => selectedImageIds.has(img.id));
         const links = selectedImages.map(img => img.url).join('\n');
-        navigator.clipboard.writeText(links).then(() => {
+        const copied = await copyTextToClipboard(links);
+        if (copied) {
             onToast(`${selectedImages.length} 个链接已复制`);
             toggleSelectionMode();
-        }).catch(() => onToast('复制失败'));
+        } else {
+            onToast('复制失败');
+        }
     };
 
     const gridClass = useMemo(() => {
@@ -225,7 +229,7 @@ const AlbumDetail: React.FC<AlbumDetailProps> = ({
     const handleNextImage = () => {
         if (!viewingImage) return;
         const currentIndex = orderedImages.findIndex(img => img.id === viewingImage.id);
-        if (currentIndex < orderedImages.length - 1) setViewingImage(orderedImages[currentIndex + 1]);
+        if (currentIndex >= 0 && currentIndex < orderedImages.length - 1) setViewingImage(orderedImages[currentIndex + 1]);
     };
 
     const handlePrevImage = () => {
@@ -235,7 +239,7 @@ const AlbumDetail: React.FC<AlbumDetailProps> = ({
     };
 
     const currentIndex = viewingImage ? orderedImages.findIndex(img => img.id === viewingImage.id) : -1;
-    const hasNext = currentIndex < orderedImages.length - 1;
+    const hasNext = currentIndex >= 0 && currentIndex < orderedImages.length - 1;
     const hasPrev = currentIndex > 0;
 
     const loadMore = () => setVisibleCount(prev => prev + PAGE_SIZE);

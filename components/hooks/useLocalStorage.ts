@@ -21,6 +21,7 @@ export function useLocalStorage<T,>(key: string, initialValue: T): [T, React.Dis
 
     const valueRef = useRef(storedValue);
     valueRef.current = storedValue;
+    const initialValueRef = useRef(initialValue);
 
     const setValue = useCallback((value: T | ((val: T) => T)) => {
         try {
@@ -56,7 +57,14 @@ export function useLocalStorage<T,>(key: string, initialValue: T): [T, React.Dis
 
     useEffect(() => {
         const handleStorageChange = (event: StorageEvent) => {
-            if (event.key !== key || event.newValue === null) return;
+            if (event.key !== key) return;
+            if (event.newValue === null) {
+                const nextValue = initialValueRef.current;
+                valueRef.current = nextValue;
+                setStoredValue(nextValue);
+                window.dispatchEvent(new CustomEvent('gallery-local-change', { detail: { key, fromStorage: true } }));
+                return;
+            }
             try {
                 const nextValue = JSON.parse(event.newValue);
                 valueRef.current = nextValue;
@@ -72,7 +80,14 @@ export function useLocalStorage<T,>(key: string, initialValue: T): [T, React.Dis
             if (detail?.key !== key) return;
             try {
                 const item = window.localStorage.getItem(key);
-                if (item === null) return;
+                if (item === null) {
+                    const nextValue = initialValueRef.current;
+                    if (!valuesEqual(valueRef.current, nextValue)) {
+                        valueRef.current = nextValue;
+                        setStoredValue(nextValue);
+                    }
+                    return;
+                }
                 const nextValue = JSON.parse(item);
                 if (valuesEqual(valueRef.current, nextValue)) return;
                 valueRef.current = nextValue;

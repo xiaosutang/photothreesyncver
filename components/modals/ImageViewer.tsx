@@ -5,6 +5,7 @@ import { CloseIcon } from '../icons/CloseIcon';
 import { RotateIcon } from '../icons/RotateIcon';
 import { LinkIcon } from '../icons/LinkIcon';
 import { resolveMediaType } from '../utils/media';
+import { copyTextToClipboard } from '../utils/clipboard';
 
 interface ImageViewerProps {
     image: Image;
@@ -86,10 +87,21 @@ const ImageViewer: React.FC<ImageViewerProps> = ({ image, albumName, onClose, on
         if (image.id !== activeImage.id) {
             setActiveImage(image);
             setTranslate({ x: 0, y: 0 });
+            setRotation(0);
+            setScale(1);
+            baseScaleRef.current = 1;
+            stateRef.current = { scale: 1, translate: { x: 0, y: 0 }, rotation: 0 };
+            setShowControls(true);
+            setIsGesturing(false);
+            startTouch.current = null;
+            startDistance.current = null;
+            wasPinching.current = false;
+            lastTap.current = 0;
             isAnimating.current = true;
-            setTimeout(() => {
+            const timer = window.setTimeout(() => {
                 isAnimating.current = false;
-            }, 400); 
+            }, 400);
+            return () => window.clearTimeout(timer);
         }
     }, [image]);
 
@@ -168,14 +180,14 @@ const ImageViewer: React.FC<ImageViewerProps> = ({ image, albumName, onClose, on
         }
     };
 
-    const handleCopyLink = () => {
-        navigator.clipboard.writeText(activeImage.url).then(() => {
+    const handleCopyLink = async () => {
+        const copied = await copyTextToClipboard(activeImage.url);
+        if (copied) {
             if (onToast) onToast('链接已复制');
             else alert('链接已复制');
-        }).catch(err => {
-            console.error('Failed to copy: ', err);
-            if (onToast) onToast('复制失败');
-        });
+        } else if (onToast) {
+            onToast('复制失败');
+        }
     };
 
     // --- Gesture Logic ---

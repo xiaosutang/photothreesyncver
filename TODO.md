@@ -31,9 +31,9 @@
 - [x] 收敛 `useTheme` 配色方案，保持深浅色与主题选择可用
 
 ### 2. 开屏动画
-- [x] 设置里新增“启动炫酷动画”开关与时长设置（默认开启、默认 5 秒，可选 1–8 秒）
-- [x] 未登录/首次打开：4 行随机风景图横向流动背景（随机图只用于开屏）
-- [x] 已登录且有相册内容：4 行从该账号相册随机取图横向流动
+- [x] 设置里新增“启动炫酷动画”开关与时长设置（默认开启、默认 5 秒，可选 1–120 秒）
+- [x] 未登录/首次打开：6 行随机风景图横向流动背景（随机图只用于开屏）
+- [x] 已登录且有相册内容：6 行从该账号相册随机取图横向流动
 - [x] 图片 URL 未加载完成或失败时显示可爱的闪烁星星占位，加载成功后淡入替换
 - [x] 图片懒加载、随机抽样（约 40–60 张）、CSS `translate3d` 滚动、后台暂停、支持减少动画偏好
 - [x] 可点击/Esc 跳过，不阻塞主界面；无图片或关闭开关时直接进入
@@ -174,7 +174,7 @@
 - **回归测试点**：非数组 `images`/`tags` 被拒绝；缺失字段的旧备份仍兼容。
 
 #### BUG-10 图片查看器切换图片时旋转状态不重置
-- [ ] 待修复
+- [x] 已修复
 - **位置**：`components/modals/ImageViewer.tsx:85-94`（切换 effect 只重置 `translate`，未重置 `rotation`）、`27`（`rotation` state）、`157-169`（旋转逻辑）
 - **验证结果**：代码确认：图片切换 effect 中只有 `setActiveImage`/`setTranslate`，没有 `setRotation(0)`；`baseScaleRef` 要等新图 `onLoad` 才更新。
 - **影响**：旋转图片 A 后点下一张，图片 B 仍保持 90°/180°/270° 旋转；缩放状态短暂残留。
@@ -182,7 +182,7 @@
 - **回归测试点**：旋转后切换下一张恢复 0°；缩放后切换下一张恢复适配。
 
 #### BUG-11 桌面端无法进入相册排序模式；拖拽落点存在偏移
-- [ ] 待修复
+- [x] 已修复
 - **位置**：`components/AlbumList.tsx:156`、`195`（只绑定 `onTouchStart`）、`504`（仅 touch 长按 `setIsReordering(true)`）、`448`（只有退出排序按钮，无进入按钮）、`471`（文案写“长按相册可拖拽（电脑）”）；`264-279`（`handleDrop`）
 - **验证结果**：grep 确认无 `onMouseDown`/`onPointerDown`/排序入口按钮；Node 模拟 `[A,B,C]` 把 A 拖到 C，`fromIndex=0,toIndex=2` 经 `splice` 后得到 `[B,C,A]`；反向 C 拖到 A 得到 `[C,A,B]`，两个方向语义不一致。
 - **影响**：纯鼠标/键盘用户无法进入排序模式；触屏拖拽落点方向不对称。
@@ -190,7 +190,7 @@
 - **回归测试点**：桌面端可进入排序并拖拽；前后方向拖拽结果符合预期。
 
 #### BUG-12 等级达到 50 后进度显示超过 100%
-- [ ] 待修复
+- [x] 已修复
 - **位置**：`components/utils/leveling.ts:82-88`；`components/Statistics.tsx:33`、`122`
 - **验证结果**：运行真实 `calculateLevel(100000)` 返回 `{ level: 50, progress: 93630, xpForNext: 255 }`；进度条因 `Math.min(...,100)` 显示满格，但 `Statistics.tsx:122` 文本显示“下一级 93630/255”。
 - **影响**：满级用户看到超过上限的进度文本，数值失真。
@@ -216,7 +216,7 @@
 ### 低优先级 / 体验 / 安全加固
 
 #### BUG-15 查看器在图片不在当前列表时索引为 -1，`hasNext` 仍为 true
-- [ ] 待修复
+- [x] 已修复
 - **位置**：`components/AlbumDetail.tsx:228`、`238`；`components/Timeline.tsx:65`、`83`（对比 `SpaceDetail.tsx:99-107` 已正确加 `currentIndex >= 0`）
 - **验证结果**：代码确认：`currentIndex = -1` 时 `-1 < length-1` 为 true，`handleNextImage` 会把查看对象切到第 0 张。
 - **影响**：当前图片被其他标签页删除/筛选后，点下一张会跳到首张。
@@ -224,7 +224,7 @@
 - **回归测试点**：索引为 -1 时不显示/不响应上下张。
 
 #### BUG-16 从搜索切换相册时 AlbumDetail 本地状态被复用
-- [ ] 待修复
+- [x] 已修复
 - **位置**：`App.tsx:848`（`AlbumDetail` 实例复用）；`components/AlbumDetail.tsx:84-101`（筛选、排序、`visibleCount`、`selectedImageIds` 等 state）
 - **验证结果**：代码/React 语义确认：同一组件类型在同一位置渲染，切换 `album` prop 不会重置本地 state。
 - **影响**：从搜索直接切到另一相册时，上一个相册的筛选/排序/分页/选择状态会带过去，可能出现列表看起来为空或排序异常。
@@ -232,7 +232,7 @@
 - **回归测试点**：切换相册后筛选/分页/选择状态重置。
 
 #### BUG-17 添加图片/批量导入目标相册不存在时静默丢图
-- [ ] 待修复
+- [x] 已修复
 - **位置**：`App.tsx:476-490`（`handleAddImage`）、`492-514`（`handleBatchAddImages`）
 - **验证结果**：代码确认：`setAlbums(prev => prev.map(album => album.id === albumId ? ... : album))` 在 `albumId` 不存在时不会新增任何图片，但随后仍提示“成功”并调用 `addXp`。
 - **影响**：多标签页删除相册、或 modal 打开期间相册失效时，用户以为保存成功但媒体丢失。
@@ -240,7 +240,7 @@
 - **回归测试点**：目标相册不存在时不提示成功、不丢数据。
 
 #### BUG-18 批量删除提示数量使用选中数量而非实际删除数量
-- [ ] 待修复
+- [x] 已修复
 - **位置**：`App.tsx:631`
 - **验证结果**：代码确认：toast 使用 `imageIds.length`，实际删除的是 `imagesToDelete.length`。
 - **影响**：选中 id 含已移动/不存在的项时提示数量不准。
@@ -248,7 +248,7 @@
 - **回归测试点**：含失效 id 时数量正确。
 
 #### BUG-19 `useLocalStorage` 忽略跨标签页删除事件
-- [ ] 待修复
+- [x] 已修复
 - **位置**：`components/hooks/useLocalStorage.ts:59`
 - **验证结果**：代码确认：`if (event.key !== key || event.newValue === null) return;`，删除 key 时本页状态不重置。
 - **影响**：其他标签页清空/删除某个 key 时本页仍显示旧状态。
@@ -256,7 +256,7 @@
 - **回归测试点**：跨标签页删除后本页状态同步重置。
 
 #### BUG-20 `navigator.clipboard` 在非安全上下文可能同步抛错
-- [ ] 待修复
+- [x] 已修复
 - **位置**：`components/AlbumDetail.tsx:162`；`components/modals/ImageViewer.tsx:172`
 - **验证结果**：代码确认：直接调用 `navigator.clipboard.writeText`，无存在性判断；非 HTTPS/localhost 环境 `navigator.clipboard` 为 `undefined`。
 - **影响**：局域网 HTTP 部署时点击复制会抛 `TypeError`，而不是进入 `.catch` 显示失败提示。
@@ -264,7 +264,7 @@
 - **回归测试点**：clipboard 不存在时不崩溃并提示失败。
 
 #### BUG-21 开屏/欣赏粒子动画的时长变量未生效
-- [ ] 待修复
+- [x] 已修复
 - **位置**：`components/PhotoShowOverlay.tsx:448`；`index.css:542-547`
 - **验证结果**：grep 确认：TSX 设置 `--particle-duration`，但 CSS `.photo-show-particle` 没有 `animation-duration` 且未引用该变量。
 - **影响**：粒子按默认 `0s` 不产生预期漂浮/闪烁动画（视觉降级）。
@@ -272,7 +272,7 @@
 - **回归测试点**：粒子动画时长随随机值变化、暂停/减少动画偏好正常。
 
 #### BUG-22 自定义欣赏时长无法输入 0
-- [ ] 待修复
+- [x] 已修复
 - **位置**：`components/Settings.tsx:168`
 - **验证结果**：代码确认：`Math.min(APPRECIATE_DURATION_MAX, Math.max(1, parsed))`，而 `APPRECIATE_DURATION_MIN = 0`，输入 0 会被改成 1。
 - **影响**：用户手动输入 0 与“不自动关闭”按钮语义不一致。
@@ -280,7 +280,7 @@
 - **回归测试点**：输入 0 后保存为 0 且欣赏不自动关闭。
 
 #### BUG-23 Service Worker 注册时机
-- [ ] 待修复
+- [x] 已修复
 - **位置**：`App.tsx:305-315`
 - **验证结果**：代码确认：只在 `window.addEventListener('load', ...)` 内注册；若组件挂载时 `load` 已触发则不会注册。
 - **影响**：部分快速加载/缓存命中场景下 PWA Service Worker 不注册。
@@ -328,7 +328,7 @@
 - **回归测试点**：首次 refresh 记录 `login_count>=1`。
 
 #### BUG-29 文档/版本文案不一致
-- [ ] 待修复
+- [x] 已修复
 - **位置**：`components/modals/AboutModal.tsx:27`（Version 3.1.0）；`package.json:4`（3.0.0）；`TODO.md:34`（1–8 秒）；`components/utils/backup.ts:233-234`（1–120）
 - **验证结果**：直接读取确认。
 - **影响**：用户看到的版本号与开屏时长范围说明不一致。

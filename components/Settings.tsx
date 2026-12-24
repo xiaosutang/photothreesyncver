@@ -16,6 +16,7 @@ import {
     INTRO_DURATION_MIN,
     INTRO_DURATION_MAX,
     DEFAULT_APPRECIATE_DURATION,
+    APPRECIATE_DURATION_MIN,
     APPRECIATE_DURATION_MAX,
     DEFAULT_APPRECIATE_COUNT,
     APPRECIATE_COUNT_MIN,
@@ -165,9 +166,9 @@ const Settings: React.FC<SettingsProps> = ({
             setAppreciateDurationInput(appreciateDuration === 0 ? '' : String(appreciateDuration));
             return;
         }
-        const next = Math.min(APPRECIATE_DURATION_MAX, Math.max(1, parsed));
+        const next = Math.min(APPRECIATE_DURATION_MAX, Math.max(APPRECIATE_DURATION_MIN, parsed));
         setAppreciateDuration(next);
-        setAppreciateDurationInput(String(next));
+        setAppreciateDurationInput(next === 0 ? '' : String(next));
     };
 
     const commitAppreciateCount = (raw: string) => {
@@ -581,7 +582,7 @@ const Settings: React.FC<SettingsProps> = ({
                                 <input
                                     id="appreciate-duration-custom"
                                     type="number"
-                                    min={1}
+                                    min={APPRECIATE_DURATION_MIN}
                                     max={APPRECIATE_DURATION_MAX}
                                     value={appreciateDurationInput}
                                     onChange={(e) => setAppreciateDurationInput(e.target.value)}
@@ -590,7 +591,7 @@ const Settings: React.FC<SettingsProps> = ({
                                     placeholder={appreciateDuration === 0 ? '不自动关闭' : ''}
                                     className="ui-input !w-24 !py-1.5 !text-xs"
                                 />
-                                <span className="text-xs text-[var(--text-secondary)]">秒（1–{APPRECIATE_DURATION_MAX}）</span>
+                                <span className="text-xs text-[var(--text-secondary)]">秒（0–{APPRECIATE_DURATION_MAX}，0 表示不自动关闭）</span>
                             </div>
                             <p className="mt-2 text-[11px] leading-relaxed text-[var(--text-secondary)]">
                                 这些设置只用于应用内全屏欣赏，不影响启动开屏。

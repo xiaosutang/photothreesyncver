@@ -542,6 +542,7 @@ html.photo-show-active body {
 .photo-show-particle {
   position: absolute;
   animation-name: photoShowParticle;
+  animation-duration: var(--particle-duration, 4s);
   animation-timing-function: ease-in-out;
   animation-iteration-count: infinite;
   will-change: transform, opacity;

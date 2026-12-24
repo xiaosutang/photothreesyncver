@@ -324,15 +324,20 @@ const App: React.FC = () => {
     }, [triggerToast]);
 
     useEffect(() => {
-        if ('serviceWorker' in navigator) {
-            window.addEventListener('load', () => {
-                navigator.serviceWorker.register('/sw.js').then(registration => {
-                    console.log('SW registered: ', registration);
-                }).catch(registrationError => {
-                    console.log('SW registration failed: ', registrationError);
-                });
+        if (!('serviceWorker' in navigator)) return;
+        const register = () => {
+            navigator.serviceWorker.register('/sw.js').then(registration => {
+                console.log('SW registered: ', registration);
+            }).catch(registrationError => {
+                console.log('SW registration failed: ', registrationError);
             });
+        };
+        if (document.readyState === 'complete') {
+            register();
+            return;
         }
+        window.addEventListener('load', register, { once: true });
+        return () => window.removeEventListener('load', register);
     }, []);
 
     const handleAddAlbum = (name: string, description: string, folderId?: string) => {
@@ -495,6 +500,10 @@ const App: React.FC = () => {
     };
     
     const handleAddImage = (albumId: string, url: string, title: string, description: string, tags?: string[], spaceIds?: string[]) => {
+        if (!safeAlbums.some(album => album.id === albumId)) {
+            triggerToast('目标相册已不存在，请重新选择');
+            return;
+        }
         const newImage: Image = {
             id: `image-${Date.now()}`,
             url,
@@ -511,6 +520,11 @@ const App: React.FC = () => {
     };
 
     const handleBatchAddImages = (albumId: string, urls: string[], spaceIds?: string[]) => {
+        if (!safeAlbums.some(album => album.id === albumId)) {
+            triggerToast('目标相册已不存在，请重新选择');
+            return;
+        }
+        if (urls.length === 0) return;
         const newImages: Image[] = urls.map((url, index) => {
             const fileName = url.substring(url.lastIndexOf('/') + 1).split('?')[0] || `Image ${index + 1}`;
             return {
@@ -629,27 +643,29 @@ const App: React.FC = () => {
         const idsToDelete = new Set(imageIds);
         const album = safeAlbums.find(item => item.id === albumId);
         const imagesToDelete = album ? album.images.filter(img => idsToDelete.has(img.id)) : [];
-        if (album && imagesToDelete.length > 0) {
-            const deletedAt = new Date().toISOString();
-            setTrash(prev => [
-                ...imagesToDelete.map(image => ({
-                    id: createTrashId(),
-                    type: 'image' as const,
-                    deletedAt,
-                    albumId: album.id,
-                    albumName: album.name,
-                    image,
-                })),
-                ...prev,
-            ]);
+        if (!album || imagesToDelete.length === 0) {
+            triggerToast('未找到可删除的媒体');
+            return;
         }
+        const deletedAt = new Date().toISOString();
+        setTrash(prev => [
+            ...imagesToDelete.map(image => ({
+                id: createTrashId(),
+                type: 'image' as const,
+                deletedAt,
+                albumId: album.id,
+                albumName: album.name,
+                image,
+            })),
+            ...prev,
+        ]);
         setAlbums(prev => prev.map(item => {
             if (item.id === albumId) {
                 return { ...item, images: item.images.filter(img => !idsToDelete.has(img.id)) };
             }
             return item;
         }));
-        triggerToast(`已删除 ${imageIds.length} 项，已移入回收站`);
+        triggerToast(`已删除 ${imagesToDelete.length} 项，已移入回收站`);
     };
 
     const handleRestoreTrash = (trashId: string) => {
@@ -860,6 +876,7 @@ const App: React.FC = () => {
         const selectedAlbum = safeAlbums.find(a => a.id === selectedAlbumId);
         if (selectedAlbum) {
             return <AlbumDetail 
+                        key={selectedAlbum.id}
                         album={selectedAlbum} 
                         onBack={handleBackToList} 
                         onAddImage={() => openAddImageModal(selectedAlbum.id)}

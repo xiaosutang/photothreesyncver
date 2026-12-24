@@ -9,6 +9,8 @@ import { DeleteIcon } from './icons/DeleteIcon';
 import { EditIcon } from './icons/EditIcon';
 import EditFolderModal from './modals/EditFolderModal';
 import { isVideoUrl } from './utils/media';
+import { reorderAlbumByDrop } from './utils/albumOrder';
+import { MoveIcon } from './icons/MoveIcon';
 import MediaFilterPanel from './MediaFilterPanel';
 import { albumMatchesMediaFilter, MediaFilterState } from './utils/mediaFilter';
 
@@ -268,14 +270,8 @@ const AlbumList: React.FC<AlbumListProps> = ({ albums, folders = [], onSelectAlb
         if (!sourceId || sourceId === targetAlbumId) return;
         if (!rootAlbums.some(album => album.id === sourceId) || !rootAlbums.some(album => album.id === targetAlbumId)) return;
 
-        const fromIndex = albums.findIndex(album => album.id === sourceId);
-        const toIndex = albums.findIndex(album => album.id === targetAlbumId);
-        if (fromIndex < 0 || toIndex < 0) return;
-
-        const newAlbums = [...albums];
-        const [movedItem] = newAlbums.splice(fromIndex, 1);
-        newAlbums.splice(toIndex, 0, movedItem);
-        onReorderAlbums(newAlbums);
+        const newAlbums = reorderAlbumByDrop(albums, sourceId, targetAlbumId);
+        if (newAlbums !== albums) onReorderAlbums(newAlbums);
     };
 
     const moveItem = (albumId: string, direction: 'left' | 'right') => {
@@ -450,6 +446,9 @@ const AlbumList: React.FC<AlbumListProps> = ({ albums, folders = [], onSelectAlb
                         </button>
                     ) : (
                         <>
+                            <button type="button" onClick={() => setIsReordering(true)} className="ui-icon-btn" title="调整顺序" aria-label="调整顺序">
+                                <MoveIcon className="h-5 w-5" />
+                            </button>
                             <button type="button" onClick={toggleFolderView} className="ui-icon-btn" title="文件夹" aria-label="文件夹">
                                 <FolderIcon className="h-5 w-5" />
                             </button>
@@ -468,7 +467,7 @@ const AlbumList: React.FC<AlbumListProps> = ({ albums, folders = [], onSelectAlb
             {isReordering && (
                 <div className={`${pageClass} mt-3`}>
                     <div className="rounded-xl bg-[var(--background-alt)] px-4 py-2 text-center text-xs text-[var(--text-secondary)]">
-                        长按相册可拖拽（电脑）或使用箭头移动
+                        拖拽相册或使用箭头移动（电脑可随时点击排序按钮进入）
                     </div>
                 </div>
             )}

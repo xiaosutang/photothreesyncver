@@ -68,7 +68,13 @@ export const mergeLeveling = (
     };
 };
 
-export const calculateLevel = (totalXp: number): { level: number; progress: number; xpForNext: number; totalXpForNext: number } => {
+export const calculateLevel = (totalXp: number): {
+    level: number;
+    progress: number;
+    xpForNext: number;
+    totalXpForNext: number;
+    isMaxLevel: boolean;
+} => {
     if (totalXp < 0) totalXp = 0;
 
     let level = 1;
@@ -82,9 +88,10 @@ export const calculateLevel = (totalXp: number): { level: number; progress: numb
         if (level >= 50) {
              return {
                 level: 50,
-                progress: totalXp - totalXpForCurrentLevel,
+                progress: Math.min(totalXp - totalXpForCurrentLevel, xpForNextLevel),
                 xpForNext: xpForNextLevel,
                 totalXpForNext: totalXpForCurrentLevel + xpForNextLevel,
+                isMaxLevel: true,
             };
         }
     }
@@ -96,5 +103,6 @@ export const calculateLevel = (totalXp: number): { level: number; progress: numb
         progress,
         xpForNext: xpForNextLevel,
         totalXpForNext: totalXpForCurrentLevel + xpForNextLevel,
+        isMaxLevel: false,
     };
 };

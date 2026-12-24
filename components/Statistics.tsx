@@ -29,7 +29,7 @@ const Statistics: React.FC<StatisticsProps> = ({ allImages, levelingData, onChec
 
     const hasCheckedInToday = (levelingData.checkInHistory || []).includes(getTodayLocalKey());
 
-    const { level, progress, xpForNext } = calculateLevel(levelingData.totalXp);
+    const { level, progress, xpForNext, isMaxLevel } = calculateLevel(levelingData.totalXp);
     const progressPercentage = Math.min((progress / xpForNext) * 100, 100);
 
     const monthlyStats = useMemo(() => {
@@ -119,7 +119,7 @@ const Statistics: React.FC<StatisticsProps> = ({ allImages, levelingData, onChec
                                 <div className="min-w-0 flex-1">
                                     <div className="mb-1.5 flex items-center justify-between text-xs text-[var(--text-secondary)]">
                                         <span>总经验 {levelingData.totalXp}</span>
-                                        <span>下一级 {progress}/{xpForNext}</span>
+                                        <span>{isMaxLevel ? '已满级' : `下一级 ${progress}/${xpForNext}`}</span>
                                     </div>
                                     <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--background-alt)]">
                                         <div className="h-2 rounded-full bg-[var(--primary)] transition-all duration-500" style={{ width: `${progressPercentage}%` }} />

@@ -24,7 +24,7 @@ const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose }) => {
                     <div className="border-b border-[var(--border)] pb-5 text-center">
                         <img src="/icon.png" alt="Logo" className="mx-auto mb-3 h-16 w-16 rounded-2xl shadow-sm" />
                         <h3 className="text-lg font-semibold text-[var(--text-primary)]">时光集 · Reverie</h3>
-                        <p className="mt-1 text-xs text-[var(--text-secondary)]">Version 3.1.0</p>
+                        <p className="mt-1 text-xs text-[var(--text-secondary)]">Version 3.0.0</p>
                     </div>
 
                     <section>

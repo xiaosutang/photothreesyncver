@@ -62,7 +62,7 @@ const Timeline: React.FC<TimelineProps> = ({ allImages, albums, onToast, mediaFi
     const handleNextImage = () => {
         if (!viewingImage) return;
         const currentIndex = filteredAllImages.findIndex(img => img.id === viewingImage.id);
-        if (currentIndex < filteredAllImages.length - 1) {
+        if (currentIndex >= 0 && currentIndex < filteredAllImages.length - 1) {
             setViewingImage(filteredAllImages[currentIndex + 1]);
         }
     };
@@ -80,7 +80,7 @@ const Timeline: React.FC<TimelineProps> = ({ allImages, albums, onToast, mediaFi
     };
 
     const currentIndex = viewingImage ? filteredAllImages.findIndex(img => img.id === viewingImage.id) : -1;
-    const hasNext = currentIndex < filteredAllImages.length - 1;
+    const hasNext = currentIndex >= 0 && currentIndex < filteredAllImages.length - 1;
     const hasPrev = currentIndex > 0;
 
     const filterButton = mediaFilter && onMediaFilterChange ? (

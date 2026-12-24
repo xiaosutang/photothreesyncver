@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import type { Image, LevelingData, TrashEntry } from '../../../types';
+import { describe, expect, it, vi } from 'vitest';
+import type { Album, Image, LevelingData, TrashEntry } from '../../../types';
 import { toLocalDateKey } from '../date';
+import { reorderAlbumByDrop } from '../albumOrder';
+import { copyTextToClipboard } from '../clipboard';
 import { normalizeAlbums, normalizeImage, normalizeLeveling, normalizeSpaces, normalizeTrash } from '../dataValidation';
 import { applyMediaFilters, defaultMediaFilter } from '../mediaFilter';
 import { calculateLevel, mergeLeveling } from '../leveling';
@@ -172,6 +174,14 @@ describe('leveling', () => {
     it('reaches level 2 at 10 XP', () => {
         expect(calculateLevel(0).level).toBe(1);
         expect(calculateLevel(10).level).toBe(2);
+        expect(calculateLevel(0).isMaxLevel).toBe(false);
+    });
+
+    it('caps level 50 progress at the next-level requirement', () => {
+        const max = calculateLevel(100000);
+        expect(max.level).toBe(50);
+        expect(max.isMaxLevel).toBe(true);
+        expect(max.progress).toBeLessThanOrEqual(max.xpForNext);
     });
 
     it('merges leveling without lowering XP and unions histories', () => {
@@ -394,5 +404,38 @@ describe('spaces', () => {
         expect(merged).toHaveLength(DEFAULT_SPACES.length + 1);
         expect(merged.find(space => space.id === 'space-custom')?.name).toBe('自定义');
         expect(merged.find(space => space.id === 'space-favorites')?.isSystem).toBe(true);
+    });
+});
+
+describe('album ordering', () => {
+    const makeAlbum = (id: string): Album => ({
+        id,
+        name: id,
+        description: '',
+        images: [],
+        createdAt: '2026-01-01T00:00:00.000Z',
+    });
+
+    it('inserts the dragged album immediately before the drop target in both directions', () => {
+        const albums = [makeAlbum('A'), makeAlbum('B'), makeAlbum('C')];
+        expect(reorderAlbumByDrop(albums, 'A', 'C').map(album => album.id)).toEqual(['B', 'A', 'C']);
+        expect(reorderAlbumByDrop(albums, 'C', 'A').map(album => album.id)).toEqual(['C', 'A', 'B']);
+        expect(reorderAlbumByDrop(albums, 'B', 'B')).toBe(albums);
+    });
+});
+
+describe('clipboard helper', () => {
+    it('uses navigator.clipboard when available', async () => {
+        const writeText = vi.fn(async () => undefined);
+        vi.stubGlobal('navigator', { clipboard: { writeText } });
+        await expect(copyTextToClipboard('hello')).resolves.toBe(true);
+        expect(writeText).toHaveBeenCalledWith('hello');
+        vi.unstubAllGlobals();
+    });
+
+    it('returns false instead of throwing when clipboard is unavailable', async () => {
+        vi.stubGlobal('navigator', {});
+        await expect(copyTextToClipboard('hello')).resolves.toBe(false);
+        vi.unstubAllGlobals();
     });
 });
