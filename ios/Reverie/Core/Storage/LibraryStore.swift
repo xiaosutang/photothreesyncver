@@ -497,17 +497,22 @@ final class LibraryStore {
             }
         }
         for entryIndex in trash.indices {
-            if trash[entryIndex].type == "image", var ids = trash[entryIndex].image?.spaceIds, ids.contains(id) {
-                ids.removeAll { $0 == id }
-                trash[entryIndex].image?.spaceIds = ids.isEmpty ? nil : ids
-            } else if trash[entryIndex].type == "album", var album = trash[entryIndex].album {
-                for imageIndex in album.images.indices {
-                    if var ids = album.images[imageIndex].spaceIds, ids.contains(id) {
-                        ids.removeAll { $0 == id }
-                        album.images[imageIndex].spaceIds = ids.isEmpty ? nil : ids
-                    }
+            if trash[entryIndex].type == "image" {
+                if var image = trash[entryIndex].image, var ids = image.spaceIds, ids.contains(id) {
+                    ids.removeAll { $0 == id }
+                    image.spaceIds = ids.isEmpty ? nil : ids
+                    trash[entryIndex].image = image
                 }
-                trash[entryIndex].album = album
+            } else if trash[entryIndex].type == "album" {
+                if var album = trash[entryIndex].album {
+                    for imageIndex in album.images.indices {
+                        if var ids = album.images[imageIndex].spaceIds, ids.contains(id) {
+                            ids.removeAll { $0 == id }
+                            album.images[imageIndex].spaceIds = ids.isEmpty ? nil : ids
+                        }
+                    }
+                    trash[entryIndex].album = album
+                }
             }
         }
         persist(.spaces)
@@ -739,7 +744,7 @@ final class LibraryStore {
                 var error: Unmanaged<CFError>?
                 let registered = CTFontManagerRegisterFontsForURL(tempURL as CFURL, .process, &error)
                 if registered {
-                    if let descriptors = CTFontManagerCreateFontDescriptorsFromData(data as CFData) as? [CTFontDescriptor],
+                    if let descriptors = CTFontManagerCreateFontDescriptorsFromData(data as CFData) as NSArray? as? [CTFontDescriptor],
                        let first = descriptors.first,
                        let name = CTFontDescriptorCopyAttribute(first, kCTFontNameAttribute) as? String {
                         self.registeredFontName = name

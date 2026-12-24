@@ -175,4 +175,4 @@ ios/
 ## 验证说明
 
 - 当前开发环境为 Windows，无法运行 `xcodebuild`；源码、`project.yml` 与测试写完后，编译和真机验证需要在 macOS + Xcode 26 上执行。
-- 待确认：API 基地址（沿用现有 Vercel 线上地址）。
+- API 基地址已配置为 `https://sgj.o3o3.dev`（`ios/project.yml` 中的 `API_BASE_URL`）。
