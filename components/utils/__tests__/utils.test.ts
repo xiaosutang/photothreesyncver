@@ -3,7 +3,7 @@ import type { Image, LevelingData, TrashEntry } from '../../../types';
 import { toLocalDateKey } from '../date';
 import { normalizeAlbums, normalizeImage, normalizeLeveling, normalizeSpaces, normalizeTrash } from '../dataValidation';
 import { applyMediaFilters, defaultMediaFilter } from '../mediaFilter';
-import { calculateLevel } from '../leveling';
+import { calculateLevel, mergeLeveling } from '../leveling';
 import { calculateCheckinStreaks } from '../streaks';
 import { DEFAULT_SPACES, mergeDefaultSpaces } from '../spaces';
 import { getTrashRemainingDays, purgeExpiredTrash } from '../trash';
@@ -114,6 +114,29 @@ describe('leveling', () => {
     it('reaches level 2 at 10 XP', () => {
         expect(calculateLevel(0).level).toBe(1);
         expect(calculateLevel(10).level).toBe(2);
+    });
+
+    it('merges leveling without lowering XP and unions histories', () => {
+        const local: LevelingData = {
+            totalXp: 10,
+            checkInHistory: ['2026-12-23'],
+            lastLoginDate: '2026-12-23',
+            dailyXpGained: 10,
+            xpHistory: [{ timestamp: '2026-12-23T01:00:00.000Z', reason: '每日登录', amount: 10 }],
+        };
+        const cloud: LevelingData = {
+            totalXp: 4015,
+            checkInHistory: ['2026-12-22'],
+            lastLoginDate: '2026-12-22',
+            dailyXpGained: 50,
+            xpHistory: [{ timestamp: '2026-12-22T01:00:00.000Z', reason: '上传图片', amount: 2 }],
+        };
+        const merged = mergeLeveling(local, cloud);
+        expect(merged.totalXp).toBe(4015);
+        expect(merged.checkInHistory).toEqual(['2026-12-22', '2026-12-23']);
+        expect(merged.lastLoginDate).toBe('2026-12-23');
+        expect(merged.dailyXpGained).toBe(10);
+        expect(merged.xpHistory).toHaveLength(2);
     });
 });
 

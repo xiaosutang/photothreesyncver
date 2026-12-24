@@ -1,4 +1,4 @@
-import type { AppBackupData } from '../../types';
+import type { AppBackupData, LevelingData } from '../../types';
 import { STORAGE_KEYS } from './backup';
 
 export interface AuthUser {
@@ -24,7 +24,42 @@ export interface CloudStatus {
   updatedAt: string | null;
   updatedByDevice: string | null;
   hasData: boolean;
+  levelingData?: LevelingData | null;
 }
+
+export interface CloudDevice {
+  deviceId: string;
+  deviceName: string;
+  userAgent: string;
+  ip: string;
+  firstSeenAt: string;
+  lastLoginAt: string;
+  lastSeenAt: string;
+  loginCount: number;
+}
+
+export const getDeviceName = (): string => {
+  if (typeof navigator === 'undefined') return '未知设备';
+  const ua = navigator.userAgent || '';
+  const platform = (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform
+    || navigator.platform
+    || '';
+  let os = '未知系统';
+  if (/iPhone|iPad|iPod/i.test(ua) || /iPhone|iPad|iPod/i.test(platform)) os = 'iOS';
+  else if (/Android/i.test(ua)) os = 'Android';
+  else if (/Win/i.test(ua) || /Win/i.test(platform)) os = 'Windows';
+  else if (/Mac/i.test(ua) || /Mac/i.test(platform)) os = 'macOS';
+  else if (/Linux/i.test(ua) || /Linux/i.test(platform)) os = 'Linux';
+
+  let browser = '浏览器';
+  if (/Edg\//i.test(ua)) browser = 'Edge';
+  else if (/OPR\//i.test(ua)) browser = 'Opera';
+  else if (/Firefox\//i.test(ua)) browser = 'Firefox';
+  else if (/Chrome\//i.test(ua)) browser = 'Chrome';
+  else if (/Safari\//i.test(ua)) browser = 'Safari';
+
+  return `${browser} · ${os}`;
+};
 
 export interface CloudLibrary {
   revision: number;

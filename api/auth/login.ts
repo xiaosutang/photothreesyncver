@@ -8,6 +8,7 @@ import {
 } from '../../server/http.js';
 import { getSql } from '../../server/db.js';
 import { issueTokens, verifyPassword } from '../../server/auth.js';
+import { readDeviceMeta, recordUserDevice } from '../../server/devices.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (handlePreflight(req, res)) return;
@@ -16,7 +17,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const body = readJsonBody(req);
   const username = typeof body.username === 'string' ? body.username.trim() : '';
   const password = typeof body.password === 'string' ? body.password : '';
-  const deviceId = typeof body.deviceId === 'string' ? body.deviceId.slice(0, 128) : null;
+  const deviceMeta = readDeviceMeta(req, body);
 
   if (!username || !password) {
     return sendError(res, 400, '请输入用户名和密码');
@@ -35,7 +36,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return sendError(res, 401, '用户名或密码错误', 'INVALID_CREDENTIALS');
     }
 
-    const tokens = await issueTokens(sql, user.id, deviceId);
+    const tokens = await issueTokens(sql, user.id, deviceMeta.deviceId);
+    await recordUserDevice(sql, user.id, deviceMeta, true);
     return sendJson(res, 200, {
       user: { id: user.id, username: user.username },
       ...tokens,

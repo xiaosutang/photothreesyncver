@@ -89,12 +89,12 @@ textarea {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.5rem;
-    min-height: 40px;
-    padding: 0.5rem 1rem;
-    border-radius: 12px;
+    gap: 0.45rem;
+    min-height: 36px;
+    padding: 0.4rem 0.85rem;
+    border-radius: 11px;
     border: 1px solid transparent;
-    font-size: 0.875rem;
+    font-size: 0.8125rem;
     font-weight: 550;
     line-height: 1.25;
     cursor: pointer;
@@ -113,17 +113,20 @@ textarea {
   }
 
   .ui-btn-primary {
-    background-color: var(--primary);
-    color: #fff;
-    box-shadow: 0 6px 16px -10px color-mix(in srgb, var(--primary) 80%, transparent);
+    background-color: color-mix(in srgb, var(--primary) 7%, var(--card));
+    border-color: color-mix(in srgb, var(--primary) 32%, var(--border));
+    color: color-mix(in srgb, var(--primary) 88%, var(--text-primary));
+    box-shadow: none;
   }
 
   .ui-btn-primary:hover {
-    background-color: color-mix(in srgb, var(--primary) 86%, #000);
+    background-color: color-mix(in srgb, var(--primary) 12%, var(--card));
+    border-color: color-mix(in srgb, var(--primary) 48%, var(--border));
   }
 
   .dark .ui-btn-primary:hover {
-    background-color: color-mix(in srgb, var(--primary) 88%, #fff);
+    background-color: color-mix(in srgb, var(--primary) 16%, var(--card));
+    border-color: color-mix(in srgb, var(--primary) 55%, var(--border));
   }
 
   .ui-btn-secondary {
@@ -160,17 +163,17 @@ textarea {
   }
 
   .ui-btn-sm {
-    min-height: 32px;
-    padding: 0.25rem 0.75rem;
+    min-height: 30px;
+    padding: 0.2rem 0.65rem;
     font-size: 0.75rem;
-    border-radius: 10px;
+    border-radius: 9px;
   }
 
   .ui-btn-lg {
-    min-height: 48px;
-    padding: 0.75rem 1.25rem;
-    font-size: 0.9375rem;
-    border-radius: 14px;
+    min-height: 42px;
+    padding: 0.55rem 1.1rem;
+    font-size: 0.875rem;
+    border-radius: 12px;
   }
 
   .ui-icon-btn {

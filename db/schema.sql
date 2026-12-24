@@ -42,3 +42,19 @@ create table if not exists library_history (
 
 create index if not exists library_history_user_revision_idx
   on library_history(user_id, revision desc);
+
+create table if not exists user_devices (
+  user_id uuid not null references users(id) on delete cascade,
+  device_id text not null,
+  device_name text,
+  user_agent text,
+  ip text,
+  first_seen_at timestamptz not null default now(),
+  last_login_at timestamptz not null default now(),
+  last_seen_at timestamptz not null default now(),
+  login_count integer not null default 1,
+  primary key (user_id, device_id)
+);
+
+create index if not exists user_devices_user_last_seen_idx
+  on user_devices(user_id, last_seen_at desc);

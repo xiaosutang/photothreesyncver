@@ -13,7 +13,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
     const sql = getSql();
     const rows = await sql`
-      select revision, updated_at, updated_by_device
+      select revision, updated_at, updated_by_device, data->'levelingData' as leveling_data
       from libraries
       where user_id = ${auth.userId}::uuid
       limit 1
@@ -22,6 +22,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       revision: string | number;
       updated_at: string;
       updated_by_device: string | null;
+      leveling_data: unknown;
     } | undefined;
     const revision = row ? Number(row.revision) : 0;
     return sendJson(res, 200, {
@@ -29,6 +30,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       updatedAt: row?.updated_at ?? null,
       updatedByDevice: row?.updated_by_device ?? null,
       hasData: revision > 0,
+      levelingData: revision > 0 ? row?.leveling_data ?? null : null,
     });
   } catch (error) {
     console.error('sync status failed', error);

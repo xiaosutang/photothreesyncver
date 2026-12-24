@@ -644,7 +644,7 @@ const Settings: React.FC<SettingsProps> = ({
                             <Toggle checked={appreciateShowTitle} onChange={() => setAppreciateShowTitle(!appreciateShowTitle)} ariaLabel="切换欣赏模式应用大字" />
                         </div>
                         <div className="px-4 py-3.5 sm:px-5">
-                            <button type="button" onClick={handleEnterAppreciation} className="ui-btn ui-btn-primary ui-btn-lg w-full">
+                            <button type="button" onClick={handleEnterAppreciation} className="ui-btn ui-btn-primary w-full">
                                 进入全屏欣赏
                             </button>
                             <p className="mt-2 text-center text-[11px] text-[var(--text-secondary)]">

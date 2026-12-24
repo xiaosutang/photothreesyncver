@@ -1,6 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { CloudSyncApi } from './hooks/useCloudSync';
-import { loadAuth } from './utils/cloud';
+import { formatSyncTime, loadAuth, type CloudDevice } from './utils/cloud';
 import {
   forgetRememberedAccount,
   getRememberedAccounts,
@@ -28,6 +28,33 @@ const AccountPanel: React.FC<AccountPanelProps> = ({ cloud }) => {
     username: '',
   });
   const [message, setMessage] = useState('');
+  const [devices, setDevices] = useState<CloudDevice[]>([]);
+  const [devicesLoading, setDevicesLoading] = useState(false);
+  const [devicesError, setDevicesError] = useState('');
+  const [showAllDevices, setShowAllDevices] = useState(false);
+
+  const authUserId = auth?.user.id || '';
+  const loadDevices = async () => {
+    if (!cloud || !auth) return;
+    setDevicesLoading(true);
+    setDevicesError('');
+    try {
+      const list = await cloud.listDevices();
+      setDevices(list);
+    } catch (error) {
+      setDevicesError(error instanceof Error && error.message ? error.message : '读取登录设备失败');
+    } finally {
+      setDevicesLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!cloud || !authUserId) {
+      setDevices([]);
+      return;
+    }
+    void loadDevices();
+  }, [authUserId, cloud?.auth?.accessToken]);
 
   const isAccount = identity.kind === 'account';
   const currentUsername = isAccount
@@ -157,6 +184,62 @@ const AccountPanel: React.FC<AccountPanelProps> = ({ cloud }) => {
                 );
               })}
             </div>
+          </div>
+        )}
+
+        {auth && (
+          <div className="border-t border-[var(--border)] pt-3">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <p className="text-[11px] font-medium text-[var(--text-secondary)]">登录设备</p>
+              <button
+                type="button"
+                onClick={() => { void loadDevices(); }}
+                disabled={devicesLoading}
+                className="ui-btn ui-btn-ghost ui-btn-sm !min-h-0 !px-2 !py-1 text-[11px]"
+              >
+                {devicesLoading ? '刷新中...' : '刷新'}
+              </button>
+            </div>
+            {devicesError && <p className="mb-2 text-[11px] text-red-500">{devicesError}</p>}
+            {devices.length === 0 && !devicesLoading ? (
+              <p className="text-[11px] text-[var(--text-secondary)]">暂无登录设备记录</p>
+            ) : (
+              <div className="space-y-1.5">
+                {(showAllDevices ? devices : devices.slice(0, 4)).map((device) => {
+                  const isCurrent = !!cloud?.deviceId && device.deviceId === cloud.deviceId;
+                  return (
+                    <div key={device.deviceId} className="rounded-xl border border-[var(--border)] bg-[var(--background-alt)] px-3 py-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="min-w-0 truncate text-xs font-semibold text-[var(--text-primary)]">
+                          {device.deviceName || '未知设备'}
+                        </p>
+                        {isCurrent && (
+                          <span className="shrink-0 rounded-full bg-app-primary-10 px-2 py-0.5 text-[10px] font-medium text-[var(--primary)]">
+                            当前设备
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-0.5 text-[10px] leading-relaxed text-[var(--text-secondary)]">
+                        最近登录 {formatSyncTime(device.lastLoginAt)} · 最近活跃 {formatSyncTime(device.lastSeenAt)}
+                      </p>
+                      <p className="text-[10px] text-[var(--text-secondary)]">
+                        首次登录 {formatSyncTime(device.firstSeenAt)} · 登录 {device.loginCount} 次
+                        {device.ip ? ` · IP ${device.ip}` : ''}
+                      </p>
+                    </div>
+                  );
+                })}
+                {devices.length > 4 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllDevices((value) => !value)}
+                    className="text-[11px] font-medium text-[var(--primary)]"
+                  >
+                    {showAllDevices ? '收起' : `展开全部 ${devices.length} 台设备`}
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         )}
 

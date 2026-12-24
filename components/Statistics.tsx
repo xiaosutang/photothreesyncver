@@ -111,7 +111,7 @@ const Statistics: React.FC<StatisticsProps> = ({ allImages, levelingData, onChec
 
                             <div className="flex items-center gap-4">
                                 <div className="relative shrink-0">
-                                    <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[var(--primary)] text-2xl font-semibold text-white">
+                                    <div className="flex h-16 w-16 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--background-alt)] text-2xl font-semibold text-[var(--primary)]">
                                         {level}
                                     </div>
                                     <span className="absolute -right-1 -top-1 rounded-full border border-[var(--border)] bg-[var(--card)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--primary)] shadow-sm">LV</span>
@@ -131,7 +131,7 @@ const Statistics: React.FC<StatisticsProps> = ({ allImages, levelingData, onChec
                                 type="button"
                                 onClick={onCheckIn}
                                 disabled={hasCheckedInToday}
-                                className="ui-btn ui-btn-primary mt-4 w-full"
+                                className="ui-btn ui-btn-primary ui-btn-sm mt-4 w-full"
                             >
                                 {hasCheckedInToday ? '今日已签到' : '每日签到 (+5 XP)'}
                             </button>

@@ -15,6 +15,7 @@ import {
   hashPassword,
   issueTokens,
 } from '../../server/auth.js';
+import { readDeviceMeta, recordUserDevice } from '../../server/devices.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (handlePreflight(req, res)) return;
@@ -23,7 +24,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const body = readJsonBody(req);
   const username = typeof body.username === 'string' ? body.username.trim() : '';
   const password = typeof body.password === 'string' ? body.password : '';
-  const deviceId = typeof body.deviceId === 'string' ? body.deviceId.slice(0, 128) : null;
+  const deviceMeta = readDeviceMeta(req, body);
 
   if (!USERNAME_PATTERN.test(username)) {
     return sendError(res, 400, '用户名需为 2-32 位字母、数字、下划线、短横线或中文');
@@ -50,7 +51,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const user = rows[0] as { id: string; username: string } | undefined;
     if (!user) throw new Error('Failed to create user');
 
-    const tokens = await issueTokens(sql, user.id, deviceId);
+    const tokens = await issueTokens(sql, user.id, deviceMeta.deviceId);
+    await recordUserDevice(sql, user.id, deviceMeta, true);
     return sendJson(res, 201, {
       user: { id: user.id, username: user.username },
       ...tokens,

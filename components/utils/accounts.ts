@@ -1,5 +1,6 @@
 import {
   apiFetch,
+  getDeviceName,
   getOrCreateDeviceId,
   loadAuth,
   readError,
@@ -126,7 +127,12 @@ const postCredentials = async (
   try {
     const res = await apiFetch(path, {
       method: 'POST',
-      body: JSON.stringify({ username, password, deviceId: getOrCreateDeviceId() }),
+      body: JSON.stringify({
+        username,
+        password,
+        deviceId: getOrCreateDeviceId(),
+        deviceName: getDeviceName(),
+      }),
     });
     if (!res.ok) {
       const error = await readError(res, fallbackError);

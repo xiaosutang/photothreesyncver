@@ -55,7 +55,7 @@ const BottomNav: React.FC<BottomNavProps> = ({ activePage, setActivePage, onAddC
                     <button
                         type="button"
                         onClick={onAddClick}
-                        className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--primary)] text-white shadow-[0_10px_24px_-10px_rgba(0,0,0,0.45)] transition-transform duration-200 hover:scale-105 active:scale-95 focus:outline-none focus-visible:ring-4 focus-visible:ring-app-primary-50"
+                        className="flex h-12 w-12 items-center justify-center rounded-full border border-app-primary-30 bg-[var(--card)] text-[var(--primary)] shadow-[0_10px_24px_-14px_rgba(0,0,0,0.45)] transition-transform duration-200 hover:scale-105 active:scale-95 focus:outline-none focus-visible:ring-4 focus-visible:ring-app-primary-50"
                         aria-label="添加新媒体"
                     >
                         <PlusIcon className="h-6 w-6" />

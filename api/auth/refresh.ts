@@ -8,6 +8,7 @@ import {
 } from '../../server/http.js';
 import { getSql } from '../../server/db.js';
 import { hashRefreshToken, issueTokens } from '../../server/auth.js';
+import { readDeviceMeta, recordUserDevice } from '../../server/devices.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (handlePreflight(req, res)) return;
@@ -15,7 +16,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   const body = readJsonBody(req);
   const refreshToken = typeof body.refreshToken === 'string' ? body.refreshToken.trim() : '';
-  const deviceId = typeof body.deviceId === 'string' ? body.deviceId.slice(0, 128) : null;
+  const deviceMeta = readDeviceMeta(req, body);
 
   if (!refreshToken) {
     return sendError(res, 400, '缺少 refreshToken');
@@ -47,7 +48,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       update sessions set revoked_at = now()
       where id = ${session.session_id}::uuid and revoked_at is null
     `;
-    const tokens = await issueTokens(sql, session.user_id, deviceId);
+    const tokens = await issueTokens(sql, session.user_id, deviceMeta.deviceId);
+    await recordUserDevice(sql, session.user_id, deviceMeta, false);
     return sendJson(res, 200, {
       user: { id: session.user_id, username: session.username },
       ...tokens,

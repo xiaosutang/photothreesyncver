@@ -151,7 +151,7 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
           </div>
         )}
 
-        <button type="submit" disabled={busy} className="ui-btn ui-btn-primary ui-btn-lg w-full">
+        <button type="submit" disabled={busy} className="ui-btn ui-btn-primary w-full">
           {busy ? '请稍候…' : mode === 'login' ? '登录' : '创建账号'}
         </button>
       </form>

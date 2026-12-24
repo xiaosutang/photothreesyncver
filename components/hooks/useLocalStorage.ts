@@ -67,7 +67,25 @@ export function useLocalStorage<T,>(key: string, initialValue: T): [T, React.Dis
             }
         };
         window.addEventListener('storage', handleStorageChange);
-        return () => window.removeEventListener('storage', handleStorageChange);
+        const handleExternalChange = (event: Event) => {
+            const detail = (event as CustomEvent<{ key?: string }>).detail;
+            if (detail?.key !== key) return;
+            try {
+                const item = window.localStorage.getItem(key);
+                if (item === null) return;
+                const nextValue = JSON.parse(item);
+                if (valuesEqual(valueRef.current, nextValue)) return;
+                valueRef.current = nextValue;
+                setStoredValue(nextValue);
+            } catch (error) {
+                console.error('Failed to apply external storage change', error);
+            }
+        };
+        window.addEventListener('gallery-local-change', handleExternalChange);
+        return () => {
+            window.removeEventListener('storage', handleStorageChange);
+            window.removeEventListener('gallery-local-change', handleExternalChange);
+        };
     }, [key]);
 
     return [storedValue, setValue];

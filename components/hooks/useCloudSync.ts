@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { AppBackupData } from '../../types';
+import type { AppBackupData, LevelingData } from '../../types';
+import { calculateLevel, mergeLeveling } from '../utils/leveling';
 import {
   applyBackupSnapshot,
   buildBackupSnapshot,
@@ -11,6 +12,7 @@ import {
 import {
   ApiError,
   apiFetch,
+  getDeviceName,
   getOrCreateDeviceId,
   loadAuth,
   loadSyncMeta,
@@ -19,6 +21,7 @@ import {
   saveSyncMeta,
   type AuthState,
   type AuthUser,
+  type CloudDevice,
   type CloudLibrary,
   type CloudStatus,
   type SyncConflict,
@@ -50,6 +53,7 @@ export interface CloudSyncApi {
   pushNow: () => Promise<boolean>;
   checkCloud: (silent?: boolean) => Promise<void>;
   compareCloud: () => Promise<CloudCompareResult>;
+  listDevices: () => Promise<CloudDevice[]>;
   importBackupAndPush: (raw: unknown) => Promise<boolean>;
   resolveConflict: (strategy: 'cloud' | 'local') => Promise<void>;
   dismissConflict: () => void;
@@ -70,6 +74,43 @@ const snapshotsEqual = (left: AppBackupData | null | undefined, right: AppBackup
   const leftContent = snapshotContent(left);
   const rightContent = snapshotContent(right);
   return leftContent !== null && rightContent !== null && leftContent === rightContent;
+};
+
+const contentWithoutLeveling = (snapshot: AppBackupData | null | undefined): string | null => {
+  if (!snapshot) return null;
+  const parsed = parseBackupPayload(snapshot);
+  if (!parsed.ok) return null;
+  const { levelingData: _ignored, ...rest } = parsed.data;
+  return JSON.stringify(rest);
+};
+
+const snapshotsEqualExceptLeveling = (
+  left: AppBackupData | null | undefined,
+  right: AppBackupData | null | undefined
+): boolean => {
+  const leftContent = contentWithoutLeveling(left);
+  const rightContent = contentWithoutLeveling(right);
+  return leftContent !== null && rightContent !== null && leftContent === rightContent;
+};
+
+const readLocalLeveling = (): LevelingData | null => {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEYS.leveling);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as LevelingData : null;
+  } catch {
+    return null;
+  }
+};
+
+const writeLocalLeveling = (leveling: LevelingData): void => {
+  try {
+    window.localStorage.setItem(STORAGE_KEYS.leveling, JSON.stringify(leveling));
+    window.dispatchEvent(new CustomEvent('gallery-local-change', { detail: { key: STORAGE_KEYS.leveling } }));
+  } catch (error) {
+    console.error('Failed to write merged leveling data', error);
+  }
 };
 
 const AUTO_CHECK_INTERVAL_MS = 10 * 60 * 1000;
@@ -131,6 +172,20 @@ export function useCloudSync(): CloudSyncApi {
     setMetaState(next);
   }, []);
 
+  const applyMergedLeveling = useCallback((cloudLeveling: LevelingData | null | undefined): LevelingData => {
+    const localLeveling = readLocalLeveling();
+    const merged = mergeLeveling(localLeveling, cloudLeveling);
+    if (JSON.stringify(merged) !== JSON.stringify(localLeveling)) {
+      applyingRef.current = true;
+      try {
+        writeLocalLeveling(merged);
+      } finally {
+        applyingRef.current = false;
+      }
+    }
+    return merged;
+  }, []);
+
   const refreshAuth = useCallback(async (): Promise<AuthState | null> => {
     if (refreshPromiseRef.current) return refreshPromiseRef.current;
 
@@ -150,7 +205,7 @@ export function useCloudSync(): CloudSyncApi {
       try {
         const res = await apiFetch('/api/auth/refresh', {
           method: 'POST',
-          body: JSON.stringify({ refreshToken: sentRefreshToken, deviceId }),
+          body: JSON.stringify({ refreshToken: sentRefreshToken, deviceId, deviceName: getDeviceName() }),
         });
         if (!res.ok) {
           if (res.status === 401 || res.status === 403) {
@@ -230,7 +285,8 @@ export function useCloudSync(): CloudSyncApi {
 
   const doPushSnapshot = useCallback(async (
     snapshot: AppBackupData,
-    baseRevision: number
+    baseRevision: number,
+    allowLevelMergeRetry = true
   ): Promise<'ok' | 'conflict' | 'error'> => {
     const current = authRef.current;
     if (!current) return 'error';
@@ -246,7 +302,8 @@ export function useCloudSync(): CloudSyncApi {
         serverData?: AppBackupData | null;
       };
       const serverRevision = body.serverRevision ?? 0;
-      if (body.serverData && snapshotsEqual(snapshot, body.serverData)) {
+      const serverData = body.serverData ?? null;
+      if (serverData && snapshotsEqual(snapshot, serverData)) {
         updateMeta({
           userId: current.user.id,
           baseRevision: serverRevision,
@@ -269,10 +326,48 @@ export function useCloudSync(): CloudSyncApi {
         });
         return 'ok';
       }
+      if (allowLevelMergeRetry && serverData && snapshotsEqualExceptLeveling(snapshot, serverData)) {
+        const mergedLeveling = applyMergedLeveling(serverData.levelingData);
+        const mergedSnapshot = { ...snapshot, levelingData: mergedLeveling };
+        if (snapshotsEqual(mergedSnapshot, serverData)) {
+          updateMeta({
+            userId: current.user.id,
+            baseRevision: serverRevision,
+            dirty: false,
+            lastSyncedAt: new Date().toISOString(),
+          });
+          setStatus({
+            revision: serverRevision,
+            updatedAt: body.serverUpdatedAt ?? null,
+            updatedByDevice: null,
+            hasData: serverRevision > 0,
+          });
+          setLastError('');
+          setLastPushResult({
+            ok: true,
+            message: `已自动合并等级到云端版本 r${serverRevision}`,
+            at: new Date().toISOString(),
+            fromRevision: baseRevision,
+            toRevision: serverRevision,
+          });
+          return 'ok';
+        }
+        const retried = await doPushSnapshot(mergedSnapshot, serverRevision, false);
+        if (retried === 'ok') {
+          setLastPushResult({
+            ok: true,
+            message: `已自动合并等级并上传到云端版本 r${metaRef.current?.baseRevision ?? serverRevision + 1}`,
+            at: new Date().toISOString(),
+            fromRevision: baseRevision,
+            toRevision: metaRef.current?.baseRevision ?? serverRevision + 1,
+          });
+        }
+        return retried;
+      }
       setConflict({
         serverRevision,
         serverUpdatedAt: body.serverUpdatedAt ?? null,
-        serverData: body.serverData ?? null,
+        serverData,
         localData: snapshot,
         reason: 'push',
       });
@@ -320,7 +415,7 @@ export function useCloudSync(): CloudSyncApi {
       toRevision: body.revision,
     });
     return 'ok';
-  }, [authedFetch, deviceId, updateMeta]);
+  }, [applyMergedLeveling, authedFetch, deviceId, updateMeta]);
 
   const doPush = useCallback(async (
     snapshot?: AppBackupData,
@@ -395,6 +490,13 @@ export function useCloudSync(): CloudSyncApi {
     };
   }, [fetchLibrary]);
 
+  const listDevices = useCallback(async (): Promise<CloudDevice[]> => {
+    const res = await authedFetch('/api/auth/devices');
+    if (!res.ok) throw await readError(res, '读取登录设备失败');
+    const body = await res.json() as { devices?: CloudDevice[] };
+    return Array.isArray(body.devices) ? body.devices : [];
+  }, [authedFetch]);
+
   const applyCloudData = useCallback(async (serverRevision: number, data: AppBackupData): Promise<void> => {
     const current = authRef.current;
     if (!current) throw new ApiError('请先登录', 401, 'UNAUTHORIZED');
@@ -437,11 +539,22 @@ export function useCloudSync(): CloudSyncApi {
         const baseRevision = sameUser ? localMeta.baseRevision : 0;
         const dirty = sameUser ? localMeta.dirty : false;
 
+        const cloudLeveling = st.levelingData ?? null;
+        const localLevelingBefore = readLocalLeveling();
+        const mergedLeveling = applyMergedLeveling(cloudLeveling);
+        const localLevelingChanged = JSON.stringify(mergedLeveling) !== JSON.stringify(mergeLeveling(localLevelingBefore, null));
+        const localHasMoreLeveling = !!cloudLeveling
+          && JSON.stringify(mergedLeveling) !== JSON.stringify(mergeLeveling(cloudLeveling, null));
+
         if (st.revision > baseRevision) {
+          const lib = await fetchLibrary();
           if (dirty) {
-            const lib = await fetchLibrary();
             const localSnapshot = buildBackupSnapshot({ includeWebdav: true });
-            if (lib.data && snapshotsEqual(localSnapshot, lib.data)) {
+            const mergedLocalSnapshot = {
+              ...localSnapshot,
+              levelingData: mergeLeveling(localSnapshot.levelingData, lib.data?.levelingData),
+            };
+            if (lib.data && snapshotsEqual(mergedLocalSnapshot, lib.data)) {
               updateMeta({
                 userId: current.user.id,
                 baseRevision: lib.revision,
@@ -451,19 +564,29 @@ export function useCloudSync(): CloudSyncApi {
               if (!silent) setNotice('本地与云端数据一致，已同步版本信息');
               return;
             }
+            if (lib.data && snapshotsEqualExceptLeveling(mergedLocalSnapshot, lib.data)) {
+              const result = await doPushSnapshot(mergedLocalSnapshot, lib.revision);
+              if (result === 'ok' && !silent) {
+                setNotice(`已自动合并等级并同步到云端版本 r${metaRef.current?.baseRevision ?? lib.revision + 1}`);
+              }
+              return;
+            }
             setConflict({
               serverRevision: st.revision,
               serverUpdatedAt: st.updatedAt,
               serverData: lib.data,
-              localData: localSnapshot,
+              localData: mergedLocalSnapshot,
               reason: 'check',
             });
             if (!silent) setNotice('云端有新版本，本机也有未同步修改，请选择保留哪一份');
             return;
           }
-          const lib = await fetchLibrary();
           if (lib.data) {
-            await applyCloudData(lib.revision, lib.data);
+            const mergedCloudData = {
+              ...lib.data,
+              levelingData: mergeLeveling(lib.data.levelingData, localLevelingBefore),
+            };
+            await applyCloudData(lib.revision, mergedCloudData);
             return;
           }
           if (!silent) setNotice(`云端已是最新（版本 r${st.revision}）`);
@@ -476,11 +599,36 @@ export function useCloudSync(): CloudSyncApi {
             if (result === 'ok' && !silent) setNotice('本机修改已上传，云端已是最新');
             return;
           }
+          if (localHasMoreLeveling) {
+            const localSnapshot = buildBackupSnapshot({ includeWebdav: true });
+            const mergedSnapshot = {
+              ...localSnapshot,
+              levelingData: mergeLeveling(localSnapshot.levelingData, cloudLeveling),
+            };
+            const result = await doPushSnapshot(mergedSnapshot, st.revision);
+            if (result === 'ok' && !silent) {
+              setNotice(`已把更高等级同步到云端（版本 r${metaRef.current?.baseRevision ?? st.revision + 1}）`);
+            }
+            return;
+          }
+          if (localLevelingChanged && cloudLeveling) {
+            updateMeta({
+              userId: current.user.id,
+              baseRevision: st.revision,
+              dirty: false,
+              lastSyncedAt: new Date().toISOString(),
+            });
+            if (!silent) {
+              const { level } = calculateLevel(mergedLeveling.totalXp);
+              setNotice(`已合并云端更高等级（Lv.${level} · ${mergedLeveling.totalXp} XP）`);
+            }
+            return;
+          }
           if (!silent) setNotice(`云端已是最新（版本 r${st.revision}）`);
           return;
         }
 
-        if (dirty) {
+        if (dirty || localHasMoreLeveling) {
           const result = await doPush();
           if (result === 'ok' && !silent) setNotice('已重新同步到云端');
         }
@@ -488,7 +636,7 @@ export function useCloudSync(): CloudSyncApi {
         if (!silent) setLastError(getErrorMessage(error, '检查云端更新失败'));
       }
     });
-  }, [applyCloudData, authedFetch, doPush, fetchLibrary, withBusy]);
+  }, [applyCloudData, applyMergedLeveling, authedFetch, doPush, doPushSnapshot, fetchLibrary, withBusy]);
 
   const syncAfterLogin = useCallback(async (): Promise<void> => {
     const res = await authedFetch('/api/sync/status');
@@ -520,15 +668,20 @@ export function useCloudSync(): CloudSyncApi {
 
     const lib = await fetchLibrary();
     if (hasLocalLibraryData()) {
+      const localSnapshot = buildBackupSnapshot({ includeWebdav: true });
       setConflict({
         serverRevision: lib.revision,
         serverUpdatedAt: lib.updatedAt,
         serverData: lib.data,
-        localData: buildBackupSnapshot({ includeWebdav: true }),
+        localData: {
+          ...localSnapshot,
+          levelingData: mergeLeveling(localSnapshot.levelingData, lib.data?.levelingData),
+        },
         reason: 'login',
       });
     } else if (lib.data) {
-      await applyCloudData(lib.revision, lib.data);
+      const mergedLeveling = mergeLeveling(lib.data.levelingData, readLocalLeveling());
+      await applyCloudData(lib.revision, { ...lib.data, levelingData: mergedLeveling });
     } else {
       setNotice('云端版本存在但数据为空');
     }
@@ -542,7 +695,7 @@ export function useCloudSync(): CloudSyncApi {
       try {
         const res = await apiFetch('/api/auth/register', {
           method: 'POST',
-          body: JSON.stringify({ username, password, deviceId }),
+          body: JSON.stringify({ username, password, deviceId, deviceName: getDeviceName() }),
         });
         if (!res.ok) {
           const error = await readError(res, '注册失败');
@@ -576,7 +729,7 @@ export function useCloudSync(): CloudSyncApi {
       try {
         const res = await apiFetch('/api/auth/login', {
           method: 'POST',
-          body: JSON.stringify({ username, password, deviceId }),
+          body: JSON.stringify({ username, password, deviceId, deviceName: getDeviceName() }),
         });
         if (!res.ok) {
           const error = await readError(res, '登录失败');
@@ -685,17 +838,32 @@ export function useCloudSync(): CloudSyncApi {
       }
       try {
         setConflict(null);
-        await applyCloudData(currentConflict.serverRevision, currentConflict.serverData);
+        const mergedLeveling = mergeLeveling(
+          currentConflict.serverData.levelingData,
+          readLocalLeveling() ?? currentConflict.localData?.levelingData
+        );
+        await applyCloudData(currentConflict.serverRevision, {
+          ...currentConflict.serverData,
+          levelingData: mergedLeveling,
+        });
       } catch (error) {
         setLastError(getErrorMessage(error, '应用云端数据失败'));
       }
       return;
     }
 
+    const mergedLocalData = {
+      ...currentConflict.localData,
+      levelingData: mergeLeveling(
+        currentConflict.localData.levelingData,
+        currentConflict.serverData?.levelingData
+      ),
+    };
+
     const result = await withBusy(async () => {
       setLastError('');
       try {
-        return await doPushSnapshot(currentConflict.localData, currentConflict.serverRevision);
+        return await doPushSnapshot(mergedLocalData, currentConflict.serverRevision);
       } catch (error) {
         setLastError(getErrorMessage(error, '覆盖云端失败'));
         return 'error' as const;
@@ -808,6 +976,7 @@ export function useCloudSync(): CloudSyncApi {
     pushNow,
     checkCloud,
     compareCloud,
+    listDevices,
     importBackupAndPush,
     resolveConflict,
     dismissConflict,
