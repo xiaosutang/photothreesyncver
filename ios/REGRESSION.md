@@ -56,17 +56,10 @@ open Reverie.xcodeproj
 - [ ] 数据恢复页导出与清除范围一致、不含敏感键
 - [ ] 更新日志与帮助页面
 
-## 3. GitHub Actions 打包 IPA（待用户确认方案后配置）
+## 3. GitHub Actions 打包未签名 IPA
 
-计划方案：
-- 触发：推送到主分支且改动包含 `ios/**` 或 `.github/workflows/ios.yml`，以及 `workflow_dispatch`。
-- Runner：macOS + Xcode 26（安装 XcodeGen）。
-- 步骤：`xcodegen generate` → `xcodebuild` 编译 Release（`CODE_SIGNING_ALLOWED=NO`）→ 将 `Reverie.app` 放入 `Payload/` 压缩为未签名 `.ipa` → 上传 artifact。
-- 可选：在模拟器上运行 `ReverieTests`。
-- 不做自动签名，由用户下载 IPA 后自行签名安装。
-
-## 4. TestFlight（需 Apple Developer 账号）
-
-1. 在 Apple Developer 创建 App ID（Bundle ID `com.reverie.app`）。
-2. 在 Xcode 配置 Team 与签名，Archive 后上传 App Store Connect。
-3. 填写隐私信息（网络访问、无相册权限需求）、测试说明，提交 TestFlight 审核。
+已配置 `.github/workflows/ios.yml`：
+- 触发：推送到 `main` 且改动包含 `ios/**` 或 `.github/workflows/ios.yml`，以及手动 `workflow_dispatch`。
+- Runner：`macos-26`，安装 XcodeGen。
+- 步骤：`xcodegen generate` → `xcodebuild` 编译 Release（`CODE_SIGNING_ALLOWED=NO`）→ 将 `Reverie.app` 放入 `Payload/` 压缩为未签名 `Reverie-unsigned.ipa` → 上传 artifact `Reverie-unsigned-ipa`。
+- 下载 artifact 后自行签名安装（不需要 TestFlight）。

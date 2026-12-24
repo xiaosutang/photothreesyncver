@@ -163,14 +163,13 @@ ios/
 - [x] 单元测试移植与补充
 - [x] 性能与内存优化
 - [ ] 真机回归（需 macOS/iPhone，清单见 `ios/REGRESSION.md`）
-- [ ] GitHub Actions 自动打包 IPA（待确认 workflow 方案）
-- [ ] TestFlight（需 Apple Developer 账号，步骤见 `ios/REGRESSION.md`）
+- [x] GitHub Actions 自动打包未签名 IPA（`.github/workflows/ios.yml`，自签安装，不使用 TestFlight）
 
-## GitHub Actions 打包 IPA（待配置，需先说明并获允许）
+## GitHub Actions 打包 IPA
 
-- [ ] 推送涉及 `ios/` 的改动时触发 macOS runner
-- [ ] 执行 XcodeGen 生成工程、编译、打包未签名 IPA 并作为 artifact 上传
-- [ ] 具体签名方式与 workflow 配置前先向用户说明方案
+- [x] 推送涉及 `ios/` 的改动时触发 macOS runner
+- [x] 执行 XcodeGen 生成工程、编译、打包未签名 IPA 并作为 artifact 上传
+- [x] 不做自动签名，下载 artifact 后自行签名安装
 
 ## 验证说明
 
