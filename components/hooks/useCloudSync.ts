@@ -25,6 +25,12 @@ import {
   type SyncMeta,
 } from '../utils/cloud';
 import { clearAccountSession, markSkipSplash, saveAccountSession } from '../utils/accounts';
+import {
+  compareSnapshots,
+  summarizeSnapshot,
+  type CloudCompareResult,
+  type PushResultInfo,
+} from '../utils/syncDiagnostics';
 
 export interface CloudSyncApi {
   auth: AuthState | null;
@@ -37,11 +43,13 @@ export interface CloudSyncApi {
   notice: string;
   conflict: SyncConflict | null;
   deviceId: string;
+  lastPushResult: PushResultInfo | null;
   register: (username: string, password: string) => Promise<boolean>;
   login: (username: string, password: string) => Promise<boolean>;
   logout: () => Promise<void>;
   pushNow: () => Promise<boolean>;
   checkCloud: (silent?: boolean) => Promise<void>;
+  compareCloud: () => Promise<CloudCompareResult>;
   importBackupAndPush: (raw: unknown) => Promise<boolean>;
   resolveConflict: (strategy: 'cloud' | 'local') => Promise<void>;
   dismissConflict: () => void;
@@ -89,6 +97,7 @@ export function useCloudSync(): CloudSyncApi {
   const [lastError, setLastError] = useState('');
   const [notice, setNotice] = useState('');
   const [conflict, setConflict] = useState<SyncConflict | null>(null);
+  const [lastPushResult, setLastPushResult] = useState<PushResultInfo | null>(null);
 
   const deviceId = useMemo(() => getOrCreateDeviceId(), []);
   const authRef = useRef<AuthState | null>(auth);
@@ -251,6 +260,13 @@ export function useCloudSync(): CloudSyncApi {
           hasData: serverRevision > 0,
         });
         setLastError('');
+        setLastPushResult({
+          ok: true,
+          message: `本地与云端数据一致，已静默同步到云端版本 r${serverRevision}`,
+          at: new Date().toISOString(),
+          fromRevision: baseRevision,
+          toRevision: serverRevision,
+        });
         return 'ok';
       }
       setConflict({
@@ -260,12 +276,25 @@ export function useCloudSync(): CloudSyncApi {
         localData: snapshot,
         reason: 'push',
       });
+      setLastPushResult({
+        ok: false,
+        message: `云端已有新版本 r${serverRevision}，需要选择保留云端还是本机`,
+        at: new Date().toISOString(),
+        fromRevision: baseRevision,
+        toRevision: serverRevision,
+      });
       return 'conflict';
     }
 
     if (!res.ok) {
       const error = await readError(res, '上传云端数据失败');
       setLastError(error.message);
+      setLastPushResult({
+        ok: false,
+        message: error.message,
+        at: new Date().toISOString(),
+        fromRevision: baseRevision,
+      });
       return 'error';
     }
 
@@ -283,6 +312,13 @@ export function useCloudSync(): CloudSyncApi {
       hasData: body.revision > 0,
     });
     setLastError('');
+    setLastPushResult({
+      ok: true,
+      message: `上传成功，云端版本 r${baseRevision} → r${body.revision}`,
+      at: new Date().toISOString(),
+      fromRevision: baseRevision,
+      toRevision: body.revision,
+    });
     return 'ok';
   }, [authedFetch, deviceId, updateMeta]);
 
@@ -303,17 +339,36 @@ export function useCloudSync(): CloudSyncApi {
   const pushNow = useCallback(async (): Promise<boolean> => {
     if (!authRef.current) {
       setLastError('请先登录');
+      setLastPushResult({ ok: false, message: '请先登录', at: new Date().toISOString() });
+      return false;
+    }
+    if (busyRef.current) {
+      const message = '正在同步中，请稍候后重试';
+      setNotice(message);
+      setLastPushResult({ ok: false, message, at: new Date().toISOString() });
       return false;
     }
     const result = await withBusy(async () => {
       try {
         return await doPush();
       } catch (error) {
-        setLastError(getErrorMessage(error, '同步失败'));
+        const message = getErrorMessage(error, '同步失败');
+        setLastError(message);
+        setLastPushResult({ ok: false, message, at: new Date().toISOString() });
         return 'error' as const;
       }
     });
-    return result === 'ok';
+    if (result === 'ok') {
+      const revision = metaRef.current?.baseRevision;
+      setNotice(revision !== undefined ? `同步成功，云端版本 r${revision}` : '同步成功');
+      return true;
+    }
+    if (result === undefined) {
+      const message = '正在同步中，请稍候后重试';
+      setNotice(message);
+      setLastPushResult({ ok: false, message, at: new Date().toISOString() });
+    }
+    return false;
   }, [doPush, withBusy]);
 
   const fetchLibrary = useCallback(async (): Promise<CloudLibrary> => {
@@ -321,6 +376,24 @@ export function useCloudSync(): CloudSyncApi {
     if (!res.ok) throw await readError(res, '读取云端数据失败');
     return await res.json() as CloudLibrary;
   }, [authedFetch]);
+
+  const compareCloud = useCallback(async (): Promise<CloudCompareResult> => {
+    if (!authRef.current) throw new ApiError('请先登录', 401, 'UNAUTHORIZED');
+    const lib = await fetchLibrary();
+    const localSnapshot = buildBackupSnapshot({ includeWebdav: true });
+    const localSummary = summarizeSnapshot(localSnapshot);
+    if (!localSummary) throw new Error('本机数据解析失败，无法生成诊断信息');
+    return {
+      revision: lib.revision,
+      updatedAt: lib.updatedAt,
+      updatedByDevice: lib.updatedByDevice,
+      hasData: !!lib.data,
+      at: new Date().toISOString(),
+      localSummary,
+      cloudSummary: lib.data ? summarizeSnapshot(lib.data) : null,
+      fields: compareSnapshots(localSnapshot, lib.data),
+    };
+  }, [fetchLibrary]);
 
   const applyCloudData = useCallback(async (serverRevision: number, data: AppBackupData): Promise<void> => {
     const current = authRef.current;
@@ -728,11 +801,13 @@ export function useCloudSync(): CloudSyncApi {
     notice,
     conflict,
     deviceId,
+    lastPushResult,
     register,
     login,
     logout,
     pushNow,
     checkCloud,
+    compareCloud,
     importBackupAndPush,
     resolveConflict,
     dismissConflict,

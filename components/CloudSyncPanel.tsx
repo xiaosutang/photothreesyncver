@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import type { CloudSyncApi } from './hooks/useCloudSync';
 import { formatSyncTime } from './utils/cloud';
 import { loginAndSwitch, logoutCurrentAccount, registerAndSwitch } from './utils/accounts';
+import SyncDiagnostics from './SyncDiagnostics';
 
 interface CloudSyncPanelProps {
   cloud: CloudSyncApi;
@@ -227,6 +228,8 @@ const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({ cloud }) => {
           <p className="text-xs text-red-500">{fileError || actionError || cloud.lastError}</p>
         )}
         {cloud.notice && <p className="text-xs text-[var(--text-secondary)]">{cloud.notice}</p>}
+
+        {loggedIn && <SyncDiagnostics cloud={cloud} />}
 
         <p className="text-[11px] leading-relaxed text-[var(--text-secondary)]">
           图片和视频只保存 URL，不上传文件本体；本地改动约 0.3 秒合并后自动上传。若两台设备同时修改，会弹窗让你选择保留云端还是本机，覆盖前自动保存本地快照。切换账号请在「我的」页面的账号面板中操作。
