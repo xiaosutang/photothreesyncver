@@ -21,6 +21,33 @@ export interface AccountActionResult {
 
 const SKIP_SPLASH_KEY = 'gallery-skip-splash-once';
 
+const sanitizeUserId = (userId: string): string => userId.replace(/[^A-Za-z0-9_-]/g, '_');
+
+const rebuildSyncMetaForAccount = (userId: string): void => {
+  try {
+    const safeUserId = sanitizeUserId(userId);
+    const readHasData = (suffix: string): boolean => {
+      const raw = window.localStorage.getItem(`gallery-a-${safeUserId}-${suffix}`);
+      if (raw === null) return false;
+      try {
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed.length > 0 : parsed !== null;
+      } catch {
+        return false;
+      }
+    };
+    const hasLocalData = readHasData('data') || readHasData('folders');
+    window.localStorage.setItem(STORAGE_KEYS.syncMeta, JSON.stringify({
+      userId,
+      baseRevision: 0,
+      dirty: hasLocalData,
+      lastSyncedAt: null,
+    }));
+  } catch (error) {
+    console.error('Failed to rebuild sync meta for account', error);
+  }
+};
+
 const safeParse = <T,>(raw: string | null): T | null => {
   if (!raw) return null;
   try {
@@ -164,6 +191,7 @@ export const loginAndSwitch = async (username: string, password: string): Promis
     username: result.auth.user.username,
     onboarded: true,
   });
+  rebuildSyncMetaForAccount(result.auth.user.id);
   reloadWithoutSplash();
   return { ok: true };
 };
@@ -180,6 +208,7 @@ export const registerAndSwitch = async (username: string, password: string): Pro
     username: result.auth.user.username,
     onboarded: true,
   });
+  rebuildSyncMetaForAccount(result.auth.user.id);
   try {
     window.sessionStorage.setItem('gallery-post-register', '1');
   } catch {
@@ -217,6 +246,7 @@ export const switchToAccount = (userId: string): AccountActionResult => {
   }
   saveAuth(session);
   writeIdentity({ kind: 'account', userId: account.userId, username: account.username, onboarded: true });
+  rebuildSyncMetaForAccount(account.userId);
   reloadWithoutSplash();
   return { ok: true };
 };

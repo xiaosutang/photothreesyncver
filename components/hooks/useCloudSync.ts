@@ -148,6 +148,8 @@ export function useCloudSync(): CloudSyncApi {
   const applyingRef = useRef(false);
   const pushTimerRef = useRef<number | null>(null);
   const initialCheckedRef = useRef(false);
+  const initialCheckDoneRef = useRef(false);
+  const pendingPushRef = useRef(false);
   const refreshPromiseRef = useRef<Promise<AuthState | null> | null>(null);
 
   authRef.current = auth;
@@ -884,20 +886,25 @@ export function useCloudSync(): CloudSyncApi {
     setNotice('');
   }, []);
 
-  const schedulePush = useCallback(() => {
-    if (!authRef.current) return;
+  const markDirtyForCurrentUser = useCallback(() => {
     const current = authRef.current;
+    if (!current) return;
     const localMeta = metaRef.current;
     if (!localMeta || localMeta.userId !== current.user.id) {
       updateMeta({
         userId: current.user.id,
-        baseRevision: localMeta?.baseRevision ?? 0,
+        baseRevision: 0,
         dirty: true,
-        lastSyncedAt: localMeta?.lastSyncedAt ?? null,
+        lastSyncedAt: null,
       });
     } else if (!localMeta.dirty) {
       updateMeta({ ...localMeta, dirty: true });
     }
+  }, [updateMeta]);
+
+  const schedulePush = useCallback(() => {
+    if (!authRef.current) return;
+    markDirtyForCurrentUser();
 
     if (pushTimerRef.current !== null) {
       window.clearTimeout(pushTimerRef.current);
@@ -912,13 +919,18 @@ export function useCloudSync(): CloudSyncApi {
       void pushNow();
     };
     pushTimerRef.current = window.setTimeout(attempt, PUSH_DEBOUNCE_MS);
-  }, [pushNow, updateMeta]);
+  }, [markDirtyForCurrentUser, pushNow]);
 
   useEffect(() => {
     const handleLocalChange = (event: Event) => {
       if (applyingRef.current) return;
       const detail = (event as CustomEvent<{ key?: string; fromStorage?: boolean }>).detail;
       if (!detail?.key || detail.fromStorage || !isSyncableStorageKey(detail.key)) return;
+      if (!initialCheckDoneRef.current) {
+        markDirtyForCurrentUser();
+        pendingPushRef.current = true;
+        return;
+      }
       schedulePush();
     };
     const handleStorage = (event: StorageEvent) => {
@@ -937,17 +949,25 @@ export function useCloudSync(): CloudSyncApi {
         pushTimerRef.current = null;
       }
     };
-  }, [schedulePush]);
+  }, [markDirtyForCurrentUser, schedulePush]);
 
   useEffect(() => {
     if (initialCheckedRef.current) return;
     initialCheckedRef.current = true;
     if (!authRef.current) {
+      initialCheckDoneRef.current = true;
       setInitialCheckDone(true);
       return;
     }
-    void checkCloud(true).finally(() => setInitialCheckDone(true));
-  }, [checkCloud]);
+    void checkCloud(true).finally(() => {
+      initialCheckDoneRef.current = true;
+      setInitialCheckDone(true);
+      if (pendingPushRef.current) {
+        pendingPushRef.current = false;
+        if (authRef.current && !conflictRef.current && metaRef.current?.dirty) schedulePush();
+      }
+    });
+  }, [checkCloud, schedulePush]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
