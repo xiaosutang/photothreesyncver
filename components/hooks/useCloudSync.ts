@@ -17,6 +17,7 @@ import {
   loadAuth,
   loadSyncMeta,
   readError,
+  resolveSyncBaseline,
   saveAuth,
   saveSyncMeta,
   type AuthState,
@@ -536,10 +537,11 @@ export function useCloudSync(): CloudSyncApi {
 
         const current = authRef.current;
         if (!current) return;
-        const localMeta = metaRef.current;
-        const sameUser = !!localMeta && localMeta.userId === current.user.id;
-        const baseRevision = sameUser ? localMeta.baseRevision : 0;
-        const dirty = sameUser ? localMeta.dirty : false;
+        const { baseRevision, dirty } = resolveSyncBaseline(
+          metaRef.current,
+          current.user.id,
+          hasLocalLibraryData()
+        );
 
         const cloudLeveling = st.levelingData ?? null;
         const localLevelingBefore = readLocalLeveling();

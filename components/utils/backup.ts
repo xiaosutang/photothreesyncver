@@ -89,6 +89,9 @@ const toAccountKey = (baseKey: string, safeUserId: string): string => {
   return baseKey;
 };
 
+export const getAccountSyncMetaKey = (userId: string): string =>
+  toAccountKey(BASE_STORAGE_KEYS.syncMeta, sanitizeUserId(userId));
+
 const safeReadJson = <T,>(storage: Storage, key: string): T | null => {
   try {
     const raw = storage.getItem(key);

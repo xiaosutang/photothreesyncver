@@ -19,6 +19,19 @@ export interface SyncMeta {
   lastSyncedAt: string | null;
 }
 
+export const resolveSyncBaseline = (
+  meta: SyncMeta | null,
+  userId: string,
+  hasLocalData: boolean
+): { sameUser: boolean; baseRevision: number; dirty: boolean } => {
+  const sameUser = !!meta && meta.userId === userId;
+  return {
+    sameUser,
+    baseRevision: sameUser ? meta!.baseRevision : 0,
+    dirty: sameUser ? meta!.dirty : hasLocalData,
+  };
+};
+
 export interface CloudStatus {
   revision: number;
   updatedAt: string | null;

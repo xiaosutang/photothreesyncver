@@ -7,7 +7,7 @@ import {
   saveAuth,
   type AuthState,
 } from './cloud';
-import { STORAGE_KEYS, type StoredIdentity } from './backup';
+import { STORAGE_KEYS, getAccountSyncMetaKey, type StoredIdentity } from './backup';
 
 export interface RememberedAccount {
   userId: string;
@@ -37,7 +37,7 @@ const rebuildSyncMetaForAccount = (userId: string): void => {
       }
     };
     const hasLocalData = readHasData('data') || readHasData('folders');
-    window.localStorage.setItem(STORAGE_KEYS.syncMeta, JSON.stringify({
+    window.localStorage.setItem(getAccountSyncMetaKey(userId), JSON.stringify({
       userId,
       baseRevision: 0,
       dirty: hasLocalData,

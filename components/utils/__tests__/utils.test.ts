@@ -7,6 +7,8 @@ import { calculateLevel, mergeLeveling } from '../leveling';
 import { calculateCheckinStreaks } from '../streaks';
 import { DEFAULT_SPACES, mergeDefaultSpaces } from '../spaces';
 import { getTrashRemainingDays, purgeExpiredTrash } from '../trash';
+import { getAccountSyncMetaKey } from '../backup';
+import { resolveSyncBaseline, type SyncMeta } from '../cloud';
 import { isPrivateHost, matchesAllowedHost } from '../../../functions/api/proxy';
 
 const formatLocal = (date: Date): string => {
@@ -149,6 +151,44 @@ describe('check-in streaks', () => {
         const result = calculateCheckinStreaks([formatLocal(today), formatLocal(yesterday)]);
         expect(result.total).toBe(2);
         expect(result.consecutive).toBe(2);
+    });
+});
+
+describe('account sync metadata', () => {
+    it('builds the target account sync meta key and sanitizes user ids', () => {
+        expect(getAccountSyncMetaKey('11111111-1111-1111-1111-111111111111'))
+            .toBe('gallery-a-11111111-1111-1111-1111-111111111111-sync-meta');
+        expect(getAccountSyncMetaKey('user/with spaces')).toBe('gallery-a-user_with_spaces-sync-meta');
+    });
+
+    it('treats missing or foreign sync meta as dirty when local data exists', () => {
+        const ownMeta: SyncMeta = {
+            userId: 'user-a',
+            baseRevision: 5,
+            dirty: false,
+            lastSyncedAt: '2026-12-23T00:00:00.000Z',
+        };
+
+        expect(resolveSyncBaseline(null, 'user-a', true)).toEqual({
+            sameUser: false,
+            baseRevision: 0,
+            dirty: true,
+        });
+        expect(resolveSyncBaseline({ ...ownMeta, userId: 'user-b' }, 'user-a', true)).toEqual({
+            sameUser: false,
+            baseRevision: 0,
+            dirty: true,
+        });
+        expect(resolveSyncBaseline({ ...ownMeta, userId: 'user-b' }, 'user-a', false)).toEqual({
+            sameUser: false,
+            baseRevision: 0,
+            dirty: false,
+        });
+        expect(resolveSyncBaseline(ownMeta, 'user-a', true)).toEqual({
+            sameUser: true,
+            baseRevision: 5,
+            dirty: false,
+        });
     });
 });
 

@@ -677,6 +677,18 @@ const App: React.FC = () => {
             return;
         }
 
+        const originalAlbum = albums.find(album => album.id === entry.albumId);
+        if (originalAlbum) {
+            setAlbums(prev => prev.map(album => {
+                if (album.id !== originalAlbum.id) return album;
+                if (album.images.some(img => img.id === entry.image.id)) return album;
+                return { ...album, images: [entry.image, ...album.images] };
+            }));
+            setTrash(prev => prev.filter(item => item.id !== trashId));
+            triggerToast('媒体已恢复到原相册');
+            return;
+        }
+
         setAlbums(prev => {
             const existing = prev.find(album => album.name === '未分类');
             if (existing) {
