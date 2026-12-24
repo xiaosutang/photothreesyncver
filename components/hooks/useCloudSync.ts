@@ -220,7 +220,7 @@ export function useCloudSync(): CloudSyncApi {
               return latest;
             }
             if (latest && latest.user.id !== current.user.id) {
-              return latest;
+              return null;
             }
             updateAuth(null);
             updateMeta(null);
@@ -235,7 +235,7 @@ export function useCloudSync(): CloudSyncApi {
         };
         const latest = loadAuth();
         if (latest && latest.user.id !== next.user.id) {
-          return latest;
+          return null;
         }
         updateAuth(next);
         return next;
@@ -267,6 +267,9 @@ export function useCloudSync(): CloudSyncApi {
     if (res.status === 401) {
       const refreshed = await refreshAuth();
       if (!refreshed) throw new ApiError('登录已过期，请重新登录', 401, 'UNAUTHORIZED');
+      if (refreshed.user.id !== current.user.id) {
+        throw new ApiError('账号已切换，请刷新页面后重试', 401, 'ACCOUNT_CHANGED');
+      }
       const retryHeaders = new Headers(init.headers);
       retryHeaders.set('Authorization', `Bearer ${refreshed.accessToken}`);
       res = await apiFetch(path, { ...init, headers: retryHeaders });
@@ -507,18 +510,26 @@ export function useCloudSync(): CloudSyncApi {
     if (!parsed.ok) throw new Error(`云端数据格式异常：${'error' in parsed ? parsed.error : '格式错误'}`);
     saveLocalBackup();
     applyingRef.current = true;
-    applyBackupSnapshot(parsed.data);
-    updateMeta({
-      userId: current.user.id,
-      baseRevision: serverRevision,
-      dirty: false,
-      lastSyncedAt: new Date().toISOString(),
-    });
-    markSkipSplash();
-    window.location.reload();
+    try {
+      applyBackupSnapshot(parsed.data);
+      updateMeta({
+        userId: current.user.id,
+        baseRevision: serverRevision,
+        dirty: false,
+        lastSyncedAt: new Date().toISOString(),
+      });
+      markSkipSplash();
+      window.location.reload();
+    } finally {
+      applyingRef.current = false;
+    }
   }, [updateMeta]);
 
-  const checkCloud = useCallback(async (silent = false): Promise<void> => {
+  const checkCloud = useCallback(async (
+    silent = false,
+    options: { applyRemote?: boolean } = {}
+  ): Promise<void> => {
+    const allowRemoteApply = options.applyRemote ?? !silent;
     if (!authRef.current) {
       if (!silent) setLastError('请先登录');
       return;
@@ -586,6 +597,10 @@ export function useCloudSync(): CloudSyncApi {
             return;
           }
           if (lib.data) {
+            if (!allowRemoteApply) {
+              setNotice('检测到云端有新版本，请手动点击“检查云端更新”应用');
+              return;
+            }
             const mergedCloudData = {
               ...lib.data,
               levelingData: mergeLeveling(lib.data.levelingData, localLevelingBefore),
@@ -961,7 +976,7 @@ export function useCloudSync(): CloudSyncApi {
       setInitialCheckDone(true);
       return;
     }
-    void checkCloud(true).finally(() => {
+    void checkCloud(true, { applyRemote: true }).finally(() => {
       initialCheckDoneRef.current = true;
       setInitialCheckDone(true);
       if (pendingPushRef.current) {
@@ -975,7 +990,7 @@ export function useCloudSync(): CloudSyncApi {
     const timer = window.setInterval(() => {
       if (!authRef.current || busyRef.current || conflictRef.current) return;
       if (document.visibilityState === 'hidden') return;
-      void checkCloud(true);
+      void checkCloud(true, { applyRemote: false });
     }, AUTO_CHECK_INTERVAL_MS);
     return () => window.clearInterval(timer);
   }, [checkCloud]);

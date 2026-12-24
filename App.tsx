@@ -733,21 +733,23 @@ const App: React.FC = () => {
     };
 
     const handleMoveImages = (sourceAlbumId: string, targetAlbumId: string, imageIds: string[]) => {
-        const idsToMove = new Set(imageIds);
-        let imagesToMove: Image[] = [];
-
-        // 1. Get images from source
+        if (sourceAlbumId === targetAlbumId) return;
         const sourceAlbum = albums.find(a => a.id === sourceAlbumId);
-        if(sourceAlbum) {
-            imagesToMove = sourceAlbum.images.filter(img => idsToMove.has(img.id));
+        const targetAlbum = albums.find(a => a.id === targetAlbumId);
+        if (!sourceAlbum || !targetAlbum) {
+            triggerToast('目标相册已不存在');
+            return;
         }
 
-        if(imagesToMove.length === 0) return;
+        const idsToMove = new Set(imageIds);
+        const targetIds = new Set(targetAlbum.images.map(img => img.id));
+        const imagesToMove = sourceAlbum.images.filter(img => idsToMove.has(img.id) && !targetIds.has(img.id));
+        if (imagesToMove.length === 0) return;
+        const movingIds = new Set(imagesToMove.map(img => img.id));
 
-        // 2. Remove from source and add to target
         setAlbums(prev => prev.map(album => {
             if (album.id === sourceAlbumId) {
-                return { ...album, images: album.images.filter(img => !idsToMove.has(img.id)) };
+                return { ...album, images: album.images.filter(img => !movingIds.has(img.id)) };
             }
             if (album.id === targetAlbumId) {
                 return { ...album, images: [...imagesToMove, ...album.images] };

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Album } from '../../types';
 import { CloseIcon } from '../icons/CloseIcon';
 
@@ -15,10 +15,20 @@ const MoveImageModal: React.FC<MoveImageModalProps> = ({ isOpen, onClose, onMove
     const [selectedAlbumId, setSelectedAlbumId] = useState<string>('');
     const targetAlbums = albums.filter(a => a.id !== currentAlbumId);
 
+    useEffect(() => {
+        if (isOpen) setSelectedAlbumId('');
+    }, [isOpen]);
+
+    useEffect(() => {
+        if (selectedAlbumId && !albums.some(a => a.id === selectedAlbumId && a.id !== currentAlbumId)) {
+            setSelectedAlbumId('');
+        }
+    }, [albums, currentAlbumId, selectedAlbumId]);
+
     if (!isOpen) return null;
 
     const handleConfirm = () => {
-        if (selectedAlbumId) {
+        if (selectedAlbumId && targetAlbums.some(a => a.id === selectedAlbumId)) {
             onMove(selectedAlbumId);
             onClose();
         }

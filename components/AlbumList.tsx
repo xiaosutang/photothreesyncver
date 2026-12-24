@@ -266,6 +266,7 @@ const AlbumList: React.FC<AlbumListProps> = ({ albums, folders = [], onSelectAlb
         const sourceId = draggedAlbumId.current;
         draggedAlbumId.current = null;
         if (!sourceId || sourceId === targetAlbumId) return;
+        if (!rootAlbums.some(album => album.id === sourceId) || !rootAlbums.some(album => album.id === targetAlbumId)) return;
 
         const fromIndex = albums.findIndex(album => album.id === sourceId);
         const toIndex = albums.findIndex(album => album.id === targetAlbumId);
@@ -278,14 +279,19 @@ const AlbumList: React.FC<AlbumListProps> = ({ albums, folders = [], onSelectAlb
     };
 
     const moveItem = (albumId: string, direction: 'left' | 'right') => {
+        const visibleIds = rootAlbums.map(album => album.id);
+        const visibleIndex = visibleIds.indexOf(albumId);
+        if (visibleIndex < 0) return;
+        const targetVisibleIndex = direction === 'left' ? visibleIndex - 1 : visibleIndex + 1;
+        if (targetVisibleIndex < 0 || targetVisibleIndex >= visibleIds.length) return;
+        const targetAlbumId = visibleIds[targetVisibleIndex];
+
         const index = albums.findIndex(album => album.id === albumId);
-        if (index < 0) return;
-        const targetIndex = direction === 'left' ? index - 1 : index + 1;
-        if (targetIndex >= 0 && targetIndex < albums.length) {
-            const newAlbums = [...albums];
-            [newAlbums[index], newAlbums[targetIndex]] = [newAlbums[targetIndex], newAlbums[index]];
-            onReorderAlbums(newAlbums);
-        }
+        const targetIndex = albums.findIndex(album => album.id === targetAlbumId);
+        if (index < 0 || targetIndex < 0) return;
+        const newAlbums = [...albums];
+        [newAlbums[index], newAlbums[targetIndex]] = [newAlbums[targetIndex], newAlbums[index]];
+        onReorderAlbums(newAlbums);
     };
 
     const handleFolderClick = (folderId: string) => {
@@ -481,8 +487,7 @@ const AlbumList: React.FC<AlbumListProps> = ({ albums, folders = [], onSelectAlb
 
                 {rootAlbums.length > 0 ? (
                     <div className={`grid ${gridClass} gap-4`}>
-                        {rootAlbums.map((album) => {
-                            const fullIndex = albums.findIndex(item => item.id === album.id);
+                        {rootAlbums.map((album, visibleIndex) => {
                             return (
                                 <AlbumCard
                                     key={album.id}
@@ -494,8 +499,8 @@ const AlbumList: React.FC<AlbumListProps> = ({ albums, folders = [], onSelectAlb
                                     onDrop={(e) => handleDrop(e, album.id)}
                                     onMoveLeft={() => moveItem(album.id, 'left')}
                                     onMoveRight={() => moveItem(album.id, 'right')}
-                                    isFirst={fullIndex <= 0}
-                                    isLast={fullIndex === albums.length - 1}
+                                    isFirst={visibleIndex <= 0}
+                                    isLast={visibleIndex === rootAlbums.length - 1}
                                     onLongPress={() => setIsReordering(true)}
                                     shape={albumShape}
                                 />
