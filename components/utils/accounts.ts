@@ -7,7 +7,7 @@ import {
   saveAuth,
   type AuthState,
 } from './cloud';
-import { STORAGE_KEYS, getAccountSyncMetaKey, type StoredIdentity } from './backup';
+import { STORAGE_KEYS, getAccountSyncMetaKey, hasLocalDataForAccount, type StoredIdentity } from './backup';
 
 export interface RememberedAccount {
   userId: string;
@@ -21,23 +21,33 @@ export interface AccountActionResult {
 
 const SKIP_SPLASH_KEY = 'gallery-skip-splash-once';
 
-const sanitizeUserId = (userId: string): string => userId.replace(/[^A-Za-z0-9_-]/g, '_');
-
-const rebuildSyncMetaForAccount = (userId: string): void => {
+export const ensureAccountSyncMeta = (userId: string): void => {
   try {
-    const safeUserId = sanitizeUserId(userId);
-    const readHasData = (suffix: string): boolean => {
-      const raw = window.localStorage.getItem(`gallery-a-${safeUserId}-${suffix}`);
-      if (raw === null) return false;
+    const metaKey = getAccountSyncMetaKey(userId);
+    const raw = window.localStorage.getItem(metaKey);
+    if (raw !== null) {
       try {
-        const parsed = JSON.parse(raw);
-        return Array.isArray(parsed) ? parsed.length > 0 : parsed !== null;
+        const parsed = JSON.parse(raw) as {
+          userId?: unknown;
+          baseRevision?: unknown;
+          dirty?: unknown;
+          lastSyncedAt?: unknown;
+        };
+        if (
+          parsed
+          && parsed.userId === userId
+          && typeof parsed.baseRevision === 'number'
+          && Number.isFinite(parsed.baseRevision)
+          && typeof parsed.dirty === 'boolean'
+        ) {
+          return;
+        }
       } catch {
-        return false;
+        // Rebuild invalid metadata below.
       }
-    };
-    const hasLocalData = readHasData('data') || readHasData('folders');
-    window.localStorage.setItem(getAccountSyncMetaKey(userId), JSON.stringify({
+    }
+    const hasLocalData = hasLocalDataForAccount(userId);
+    window.localStorage.setItem(metaKey, JSON.stringify({
       userId,
       baseRevision: 0,
       dirty: hasLocalData,
@@ -203,7 +213,7 @@ export const loginAndSwitch = async (username: string, password: string): Promis
     username: result.auth.user.username,
     onboarded: true,
   });
-  rebuildSyncMetaForAccount(result.auth.user.id);
+  ensureAccountSyncMeta(result.auth.user.id);
   reloadWithoutSplash();
   return { ok: true };
 };
@@ -220,7 +230,7 @@ export const registerAndSwitch = async (username: string, password: string): Pro
     username: result.auth.user.username,
     onboarded: true,
   });
-  rebuildSyncMetaForAccount(result.auth.user.id);
+  ensureAccountSyncMeta(result.auth.user.id);
   try {
     window.sessionStorage.setItem('gallery-post-register', '1');
   } catch {
@@ -258,7 +268,7 @@ export const switchToAccount = (userId: string): AccountActionResult => {
   }
   saveAuth(session);
   writeIdentity({ kind: 'account', userId: account.userId, username: account.username, onboarded: true });
-  rebuildSyncMetaForAccount(account.userId);
+  ensureAccountSyncMeta(account.userId);
   reloadWithoutSplash();
   return { ok: true };
 };

@@ -146,7 +146,7 @@
 - **回归测试点**：超长密码返回 400 且不调用 `verifyPassword`；不同用户名共享 IP 限流；伪造 XFF 不绕过。
 
 #### BUG-07 切换账号重置同步基线；仅本机设置被视为“无本地数据”
-- [ ] 待修复
+- [x] 已修复
 - **位置**：`components/utils/accounts.ts:26-49`（`baseRevision: 0`、`dirty: hasLocalData`）、`249-262`（`switchToAccount`）；`components/utils/backup.ts:557-560`；`components/hooks/useCloudSync.ts:548-605`
 - **验证结果**：
   - 运行 `switchToAccount('bob')`：原本 `{ baseRevision: 5, dirty: false, lastSyncedAt: ... }` 的 meta 被重写为 `{ baseRevision: 0, dirty: true, lastSyncedAt: null }`。
@@ -198,7 +198,7 @@
 - **回归测试点**：Lv50 文本与进度条均不超过上限；Lv1–49 不变。
 
 #### BUG-13 云端 `libraries` 行缺失时“保留本机数据”会无限冲突
-- [ ] 待修复
+- [x] 已修复
 - **位置**：`api/sync/index.ts:78-114`；`components/hooks/useCloudSync.ts:735-746`
 - **验证结果**：mock SQL 让更新返回 0 行、查询也返回空，真实 PUT handler 返回 `409 { serverRevision: 0, serverData: null }`；客户端 `resolveConflict('local')` 会再次用 `serverRevision=0` 调用 `doPushSnapshot`，服务端仍 0 行匹配 → 再次 409。
 - **影响**：若 `libraries` 行因历史迁移/手工删库缺失，用户点“保留本机数据”会反复弹冲突，无法上传。
@@ -206,7 +206,7 @@
 - **回归测试点**：缺失行场景下首次 PUT 成功创建并返回 revision 1；正常冲突行为不变。
 
 #### BUG-14 同步成功但历史清理失败时返回 500
-- [ ] 待修复
+- [x] 已修复
 - **位置**：`api/sync/index.ts:116-125`
 - **验证结果**：mock SQL 第一次（更新+写历史）成功返回 revision 2，第二次清理 SQL 抛错，真实 handler 返回 `500`。
 - **影响**：数据实际已提交，客户端会收到失败提示并发起额外请求（靠 409 的 `snapshotsEqual` 可自愈，但体验和日志变差）。
@@ -288,7 +288,7 @@
 - **回归测试点**：已加载完成后挂载仍能注册 SW。
 
 #### BUG-24 静默自动检查写入用户可见提示
-- [ ] 待修复
+- [x] 已修复
 - **位置**：`components/hooks/useCloudSync.ts:597-599`
 - **验证结果**：代码确认：`silent=true` 的自动检查路径中 `setNotice('检测到云端有新版本...')` 未判断 `silent`。
 - **影响**：每 10 分钟自动检查可能覆盖用户当前提示栏。
@@ -296,7 +296,7 @@
 - **回归测试点**：自动检查不产生可见 notice；手动检查仍提示。
 
 #### BUG-25 `st.revision < baseRevision` 分支不处理服务端回退
-- [ ] 待修复
+- [x] 已修复
 - **位置**：`components/hooks/useCloudSync.ts:646-650`
 - **验证结果**：代码确认：`st.revision < baseRevision` 且不 dirty 时什么都不做，`baseRevision` 会一直大于服务端版本。
 - **影响**：服务端被重置/恢复后，后续云端更新可能无法被应用。
@@ -312,7 +312,7 @@
 - **回归测试点**：模拟响应丢失后重试可恢复；过期/重放仍被拒绝。
 
 #### BUG-27 CloudSyncPanel 在 `useState` 初始化器中做副作用
-- [ ] 待修复
+- [x] 已修复
 - **位置**：`components/CloudSyncPanel.tsx:18-19`
 - **验证结果**：代码确认：初始化器读取并删除 `sessionStorage` 的 `gallery-post-register`；StrictMode 开发模式初始化器会执行两次，第一次删除后第二次读到 null。
 - **影响**：开发环境注册后导入提示可能不显示；渲染期副作用也不符合 React 约定。

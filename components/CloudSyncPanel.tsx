@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { CloudSyncApi } from './hooks/useCloudSync';
 import { formatSyncTime } from './utils/cloud';
 import { loginAndSwitch, logoutCurrentAccount, registerAndSwitch } from './utils/accounts';
@@ -13,19 +13,20 @@ const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({ cloud }) => {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
-  const [showImportPrompt, setShowImportPrompt] = useState(() => {
+  const [showImportPrompt, setShowImportPrompt] = useState(false);
+  const [fileError, setFileError] = useState('');
+  const importInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
     try {
       if (window.sessionStorage.getItem('gallery-post-register') === '1') {
         window.sessionStorage.removeItem('gallery-post-register');
-        return true;
+        setShowImportPrompt(true);
       }
     } catch {
       // ignore
     }
-    return false;
-  });
-  const [fileError, setFileError] = useState('');
-  const importInputRef = useRef<HTMLInputElement>(null);
+  }, []);
 
   const loggedIn = !!cloud.auth;
   const cloudRevision = cloud.status?.revision ?? cloud.meta?.baseRevision ?? 0;

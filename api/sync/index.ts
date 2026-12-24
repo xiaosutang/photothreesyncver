@@ -6,10 +6,27 @@ import {
   sendError,
   sendJson,
 } from '../../server/http.js';
-import { HISTORY_LIMIT, getSql } from '../../server/db.js';
+import { HISTORY_LIMIT, getSql, type Sql } from '../../server/db.js';
 import { authenticate } from '../../server/auth.js';
 
 const MAX_PAYLOAD_BYTES = 4 * 1024 * 1024;
+
+const cleanupHistory = async (sql: Sql, userId: string): Promise<void> => {
+  try {
+    await sql`
+      delete from library_history
+      where user_id = ${userId}::uuid
+        and revision not in (
+          select revision from library_history
+          where user_id = ${userId}::uuid
+          order by revision desc
+          limit ${HISTORY_LIMIT}
+        )
+    `;
+  } catch (error) {
+    console.error('sync history cleanup failed', error);
+  }
+};
 
 interface LibraryRow {
   revision: string | number;
@@ -102,7 +119,40 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         where user_id = ${auth.userId}::uuid
         limit 1
       `;
-      const current = currentRows[0] as LibraryRow | undefined;
+      let current = currentRows[0] as LibraryRow | undefined;
+
+      if (!current && baseRevision === 0) {
+        const createdRows = await sql`
+          with created as (
+            insert into libraries (user_id, data, revision, updated_at, updated_by_device)
+            values (${auth.userId}::uuid, ${serialized}::jsonb, 1, now(), ${deviceId})
+            on conflict (user_id) do nothing
+            returning user_id, revision, data, updated_at
+          ),
+          history as (
+            insert into library_history (user_id, revision, data)
+            select user_id, revision, data from created
+            returning id
+          )
+          select revision, updated_at from created
+        `;
+        const created = createdRows[0] as { revision: string | number; updated_at: string } | undefined;
+        if (created) {
+          await cleanupHistory(sql, auth.userId);
+          return sendJson(res, 200, {
+            revision: Number(created.revision),
+            updatedAt: created.updated_at,
+          });
+        }
+        const retryRows = await sql`
+          select revision, updated_at, updated_by_device, data
+          from libraries
+          where user_id = ${auth.userId}::uuid
+          limit 1
+        `;
+        current = retryRows[0] as LibraryRow | undefined;
+      }
+
       return sendJson(res, 409, {
         error: '云端数据已被其他设备更新',
         code: 'CONFLICT',
@@ -113,16 +163,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
     }
 
-    await sql`
-      delete from library_history
-      where user_id = ${auth.userId}::uuid
-        and revision not in (
-          select revision from library_history
-          where user_id = ${auth.userId}::uuid
-          order by revision desc
-          limit ${HISTORY_LIMIT}
-        )
-    `;
+    await cleanupHistory(sql, auth.userId);
 
     return sendJson(res, 200, {
       revision: Number(updated.revision),

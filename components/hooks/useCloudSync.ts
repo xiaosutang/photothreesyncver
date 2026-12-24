@@ -642,7 +642,7 @@ export function useCloudSync(): CloudSyncApi {
           }
           if (lib.data) {
             if (!allowRemoteApply) {
-              setNotice('检测到云端有新版本，请手动点击“检查云端更新”应用');
+              if (!silent) setNotice('检测到云端有新版本，请手动点击“检查云端更新”应用');
               return;
             }
             const mergedCloudData = {
@@ -691,10 +691,55 @@ export function useCloudSync(): CloudSyncApi {
           return;
         }
 
-        if (dirty || localHasMoreLeveling) {
-          const result = await doPush();
-          if (result === 'ok' && !silent) setNotice('已重新同步到云端');
+        const lib = await fetchLibrary();
+        const latestCurrent = authRef.current;
+        if (!latestCurrent) return;
+        const localSnapshot = buildBackupSnapshot({ includeWebdav: true });
+        const mergedLocalSnapshot = {
+          ...localSnapshot,
+          levelingData: mergeLeveling(localSnapshot.levelingData, lib.data?.levelingData),
+        };
+        const hasLocalData = hasLocalLibraryData();
+        if (!hasLocalData && lib.data) {
+          if (!allowRemoteApply) {
+            if (!silent) setNotice('检测到云端版本已回退，请手动点击“检查云端更新”应用');
+            return;
+          }
+          const mergedCloudData = {
+            ...lib.data,
+            levelingData: mergeLeveling(lib.data.levelingData, localLevelingBefore),
+          };
+          await applyCloudData(lib.revision, mergedCloudData);
+          return;
         }
+        if (!lib.data && !hasLocalData) {
+          updateMeta({
+            userId: latestCurrent.user.id,
+            baseRevision: lib.revision,
+            dirty: false,
+            lastSyncedAt: new Date().toISOString(),
+          });
+          if (!silent) setNotice(`已重置云端版本基线（r${lib.revision}）`);
+          return;
+        }
+        if (lib.data && snapshotsEqual(mergedLocalSnapshot, lib.data)) {
+          updateMeta({
+            userId: latestCurrent.user.id,
+            baseRevision: lib.revision,
+            dirty: false,
+            lastSyncedAt: new Date().toISOString(),
+          });
+          if (!silent) setNotice(`已重置云端版本基线（r${lib.revision}）`);
+          return;
+        }
+        setConflict({
+          serverRevision: lib.revision,
+          serverUpdatedAt: lib.updatedAt,
+          serverData: lib.data,
+          localData: mergedLocalSnapshot,
+          reason: 'check',
+        });
+        if (!silent) setNotice('云端版本已回退，请选择保留云端还是本机');
       } catch (error) {
         if (!silent) setLastError(getErrorMessage(error, '检查云端更新失败'));
       }
