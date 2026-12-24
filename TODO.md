@@ -82,7 +82,7 @@
 ### 高优先级
 
 #### BUG-01 账号模式下主题名与深浅模式存储键冲突
-- [ ] 待修复
+- [x] 已修复
 - **位置**：`components/utils/backup.ts:40-41`、`91-93`、`181-183`；`components/hooks/useTheme.ts:46-47`；`index.html:17`；`backup.ts:109-121`
 - **验证结果**：以账号 `u1` 加载真实 `backup.ts` 后，`STORAGE_KEYS.themeName === STORAGE_KEYS.mode === 'gallery-a-u1-theme'`；扫描全部 `STORAGE_KEYS`，只有这一对冲突。迁移测试：localStorage 同时存在旧版 `gallery-theme="薄荷"` 和 `theme="dark"` 时，迁移后只保留 `gallery-a-u1-theme="薄荷"`，旧的 `dark` 被删除。
 - **影响**：账号下选主题会把 `mode` 写成主题名（如“薄荷”），`useTheme.ts:53` 判定为非 `dark`，深色模式丢失；切深色又会把 `themeName` 写成 `dark`，主题回到默认；备份/云同步中的 `mode` 也可能被写成非法值，被 `parseBackupPayload` 丢弃。
@@ -90,7 +90,7 @@
 - **回归测试点**：账号模式下主题名与 `mode` 可同时保存/读取；旧版账号数据迁移时两者都不丢；导出/导入/云同步 `themeName` 与 `mode` 正确。
 
 #### BUG-02 本地数据损坏时首屏崩溃，且规范化自愈失效
-- [ ] 待修复
+- [x] 已修复
 - **位置**：`App.tsx:89-126`（规范化 effect 在 `initialCheckDone` 后才运行）、`App.tsx:98`（有无效图片时直接 `return prev`）、`App.tsx:830`（`allImages` 对每个图片执行 `normalizeMediaItem`）、`App.tsx:848` 与 `873`（直接对原始 `albums`/`spaces` 调用 `.find`）
 - **验证结果**：mock localStorage 后 SSR 渲染真实 `App`：
   - `gallery-data = [null]` → `TypeError`，首屏渲染失败；
@@ -101,7 +101,7 @@
 - **回归测试点**：`[null]`、非数组、`images` 含 `null`/非数组、`spaces` 非数组时应用可正常渲染并自动清理，不进入错误页。
 
 #### BUG-03 云同步并发竞态：在途本地修改可能被标成已同步或被云端覆盖
-- [ ] 待修复
+- [x] 已修复
 - **位置**：`components/hooks/useCloudSync.ts:289-421`（`doPushSnapshot`）、`423-435`（`doPush`）、`548-605`（`checkCloud`）、`767-780`（`markDirtyForCurrentUser`）
 - **验证结果**：代码路径确认（并发时序问题，未做真实浏览器竞态复现）：
   1. push 成功分支（`310-314`、`336-340`、`400-404`）无条件 `updateMeta({ dirty: false })`；请求在途时本地修改会先写 `dirty: true`，响应回来被覆盖成 `false`。若重试定时器在页面关闭/切号前没跑，修改会一直处于“已同步”状态。

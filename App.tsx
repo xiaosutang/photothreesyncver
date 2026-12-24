@@ -22,7 +22,7 @@ import SpaceModal from './components/modals/SpaceModal';
 import ConfirmDeleteModal from './components/modals/ConfirmDeleteModal';
 import { defaultMediaFilter, getSelectedTags, MediaFilterState } from './components/utils/mediaFilter';
 import { getMediaTypeFromUrl, normalizeMediaItem, resolveMediaType } from './components/utils/media';
-import { isRecord, normalizeAlbums, normalizeFolders, normalizeLeveling, normalizeSpaces, normalizeTrash } from './components/utils/dataValidation';
+import { normalizeAlbums, normalizeFolders, normalizeLeveling, normalizeProfile, normalizeSpaces, normalizeTrash } from './components/utils/dataValidation';
 import { DEFAULT_SPACES, mergeDefaultSpaces } from './components/utils/spaces';
 import { createTrashId, purgeExpiredTrash } from './components/utils/trash';
 import { getTodayLocalKey } from './components/utils/date';
@@ -36,6 +36,13 @@ const DEFAULT_LEVELING: LevelingData = {
     lastLoginDate: null,
     dailyXpGained: 0,
     xpHistory: [],
+};
+
+const FALLBACK_PROFILE: UserProfile = {
+    name: '游客',
+    signature: '记录生活中的点点滴滴。',
+    avatarUrl: '/placeholder.svg',
+    id: 'user-default',
 };
 
 const App: React.FC = () => {
@@ -56,6 +63,30 @@ const App: React.FC = () => {
     const [levelingData, setLevelingData] = useLocalStorage<LevelingData>(STORAGE_KEYS.leveling, DEFAULT_LEVELING);
     const [trash, setTrash] = useLocalStorage<TrashEntry[]>(STORAGE_KEYS.trash, []);
 
+    const safeAlbums = useMemo(
+        () => normalizeAlbums(Array.isArray(albums) ? albums : []),
+        [albums]
+    );
+    const safeFolders = useMemo(
+        () => normalizeFolders(Array.isArray(folders) ? folders : []),
+        [folders]
+    );
+    const safeSpaces = useMemo(
+        () => mergeDefaultSpaces(normalizeSpaces(Array.isArray(spaces) ? spaces : [])),
+        [spaces]
+    );
+    const safeTrash = useMemo(
+        () => normalizeTrash(Array.isArray(trash) ? trash : []),
+        [trash]
+    );
+    const safeLeveling = useMemo(
+        () => normalizeLeveling(levelingData, DEFAULT_LEVELING),
+        [levelingData]
+    );
+    const safeProfile = useMemo(
+        () => normalizeProfile(profile, FALLBACK_PROFILE),
+        [profile]
+    );
 
     const [activePage, setActivePage] = useState<Page>(Page.ALBUMS);
     const [selectedAlbumId, setSelectedAlbumId] = useState<string | null>(null);
@@ -87,29 +118,20 @@ const App: React.FC = () => {
     const [searchedImages, setSearchedImages] = useState<Image[]>([]);
     
     useEffect(() => {
-        if (!cloud.initialCheckDone) return;
         setAlbums(prev => {
-            const rawAlbums = prev as unknown;
-            if (!Array.isArray(rawAlbums)) return prev;
-            const validRawAlbums = rawAlbums.filter(isRecord) as Album[];
-            const normalized = normalizeAlbums(validRawAlbums);
-            const rawImageCount = validRawAlbums.reduce<number>((total, album) => total + (Array.isArray(album?.images) ? album.images.length : 0), 0);
-            const normalizedImageCount = normalized.reduce((total, album) => total + album.images.length, 0);
-            if (normalized.length < validRawAlbums.length || normalizedImageCount < rawImageCount) return prev;
+            const normalized = normalizeAlbums(Array.isArray(prev) ? prev : []);
             return JSON.stringify(normalized) === JSON.stringify(prev) ? prev : normalized;
         });
         setFolders(prev => {
-            const rawFolders = prev as unknown;
-            if (!Array.isArray(rawFolders)) return prev;
-            const validRawFolders = rawFolders.filter(isRecord) as Folder[];
-            const normalized = normalizeFolders(validRawFolders);
-            if (normalized.length < validRawFolders.length) return prev;
+            const normalized = normalizeFolders(Array.isArray(prev) ? prev : []);
             return JSON.stringify(normalized) === JSON.stringify(prev) ? prev : normalized;
         });
         setSpaces(prev => {
-            const rawSpaces = prev as unknown;
-            if (!Array.isArray(rawSpaces)) return DEFAULT_SPACES;
-            const normalized = mergeDefaultSpaces(normalizeSpaces(rawSpaces));
+            const normalized = mergeDefaultSpaces(normalizeSpaces(Array.isArray(prev) ? prev : []));
+            return JSON.stringify(normalized) === JSON.stringify(prev) ? prev : normalized;
+        });
+        setProfile(prev => {
+            const normalized = normalizeProfile(prev, FALLBACK_PROFILE);
             return JSON.stringify(normalized) === JSON.stringify(prev) ? prev : normalized;
         });
         setLevelingData(prev => {
@@ -117,13 +139,11 @@ const App: React.FC = () => {
             return JSON.stringify(normalized) === JSON.stringify(prev) ? prev : normalized;
         });
         setTrash(prev => {
-            const raw = prev as unknown;
-            if (!Array.isArray(raw)) return [];
-            const normalized = normalizeTrash(raw);
+            const normalized = normalizeTrash(Array.isArray(prev) ? prev : []);
             const purged = purgeExpiredTrash(normalized, Date.now()).trash;
             return JSON.stringify(purged) === JSON.stringify(prev) ? prev : purged;
         });
-    }, [cloud.initialCheckDone]);
+    }, []);
 
     useEffect(() => {
         if (!cloud.initialCheckDone) return;
@@ -242,13 +262,14 @@ const App: React.FC = () => {
         const styleId = 'custom-font-style';
         let style = document.getElementById(styleId) as HTMLStyleElement;
         
-        if (customFont) {
+        const safeCustomFont = typeof customFont === 'string' ? customFont : '';
+        if (safeCustomFont) {
             if (!style) {
                 style = document.createElement('style');
                 style.id = styleId;
                 document.head.appendChild(style);
             }
-            const escapedFontUrl = customFont
+            const escapedFontUrl = safeCustomFont
                 .replace(/\\/g, '\\\\')
                 .replace(/'/g, "\\'")
                 .replace(/[\r\n]/g, '');
@@ -362,7 +383,7 @@ const App: React.FC = () => {
     };
 
     const handleDeleteAlbum = (id: string) => {
-        const albumToDelete = albums.find(album => album.id === id);
+        const albumToDelete = safeAlbums.find(album => album.id === id);
         if (albumToDelete) {
             setTrash(prev => [{
                 id: createTrashId(),
@@ -408,7 +429,7 @@ const App: React.FC = () => {
     };
 
     const handleDeleteSpace = (id: string) => {
-        const target = spaces.find(space => space.id === id);
+        const target = safeSpaces.find(space => space.id === id);
         if (!target) return;
         if (target.isSystem) {
             triggerToast('默认空间不能删除');
@@ -537,7 +558,7 @@ const App: React.FC = () => {
 
     const handleDeleteTag = (tag: string) => {
         // 用当前 state 统计受影响图片数（在 updater 外执行，StrictMode 下安全）
-        const affectedCount = albums.reduce((count, album) =>
+        const affectedCount = safeAlbums.reduce((count, album) =>
             count + album.images.filter(img => img.tags && img.tags.includes(tag)).length, 0);
 
         // 从所有相册的所有图片中移除该标签（纯函数式更新，与现有 handler 写法一致）
@@ -606,7 +627,7 @@ const App: React.FC = () => {
 
     const handleBatchDeleteImages = (albumId: string, imageIds: string[]) => {
         const idsToDelete = new Set(imageIds);
-        const album = albums.find(item => item.id === albumId);
+        const album = safeAlbums.find(item => item.id === albumId);
         const imagesToDelete = album ? album.images.filter(img => idsToDelete.has(img.id)) : [];
         if (album && imagesToDelete.length > 0) {
             const deletedAt = new Date().toISOString();
@@ -632,7 +653,7 @@ const App: React.FC = () => {
     };
 
     const handleRestoreTrash = (trashId: string) => {
-        const entry = trash.find(item => item.id === trashId);
+        const entry = safeTrash.find(item => item.id === trashId);
         if (!entry) return;
 
         if (entry.type === 'album') {
@@ -647,7 +668,7 @@ const App: React.FC = () => {
                         : album);
                 }
                 const restored = { ...entry.album };
-                if (restored.folderId && !folders.some(folder => folder.id === restored.folderId)) {
+                if (restored.folderId && !safeFolders.some(folder => folder.id === restored.folderId)) {
                     restored.folderId = undefined;
                 }
                 return [restored, ...prev];
@@ -657,7 +678,7 @@ const App: React.FC = () => {
             return;
         }
 
-        const albumEntry = trash.find(item => item.type === 'album' && item.album.id === entry.albumId);
+        const albumEntry = safeTrash.find(item => item.type === 'album' && item.album.id === entry.albumId);
         if (albumEntry && albumEntry.type === 'album') {
             setAlbums(prev => {
                 const existing = prev.find(album => album.id === albumEntry.album.id);
@@ -680,7 +701,7 @@ const App: React.FC = () => {
                         ? albumEntry.album.images
                         : [entry.image, ...albumEntry.album.images],
                 };
-                if (restored.folderId && !folders.some(folder => folder.id === restored.folderId)) {
+                if (restored.folderId && !safeFolders.some(folder => folder.id === restored.folderId)) {
                     restored.folderId = undefined;
                 }
                 return [restored, ...prev];
@@ -690,7 +711,7 @@ const App: React.FC = () => {
             return;
         }
 
-        const originalAlbum = albums.find(album => album.id === entry.albumId);
+        const originalAlbum = safeAlbums.find(album => album.id === entry.albumId);
         if (originalAlbum) {
             setAlbums(prev => prev.map(album => {
                 if (album.id !== originalAlbum.id) return album;
@@ -739,8 +760,8 @@ const App: React.FC = () => {
 
     const handleMoveImages = (sourceAlbumId: string, targetAlbumId: string, imageIds: string[]) => {
         if (sourceAlbumId === targetAlbumId) return;
-        const sourceAlbum = albums.find(a => a.id === sourceAlbumId);
-        const targetAlbum = albums.find(a => a.id === targetAlbumId);
+        const sourceAlbum = safeAlbums.find(a => a.id === sourceAlbumId);
+        const targetAlbum = safeAlbums.find(a => a.id === targetAlbumId);
         if (!sourceAlbum || !targetAlbum) {
             triggerToast('目标相册已不存在');
             return;
@@ -785,7 +806,7 @@ const App: React.FC = () => {
     };
 
     const handleCreateDefaultAlbum = () => {
-        const existing = albums.find(album => album.name === '未分类');
+        const existing = safeAlbums.find(album => album.name === '未分类');
         if (existing) {
             setAlbumIdForNewImage(existing.id);
             return;
@@ -817,15 +838,6 @@ const App: React.FC = () => {
         setActivePage(Page.PROFILE);
     };
 
-    const safeAlbums = useMemo(
-        () => (Array.isArray(albums) ? albums.filter((album): album is Album => isRecord(album) && Array.isArray(album.images)) : []),
-        [albums]
-    );
-    const safeFolders = useMemo(
-        () => (Array.isArray(folders) ? folders.filter((folder): folder is Folder => isRecord(folder)) : []),
-        [folders]
-    );
-
     const allImages = useMemo(() => {
         return safeAlbums.flatMap(album => album.images.map(normalizeMediaItem)).sort((a, b) => new Date(b.dateAdded).getTime() - new Date(a.dateAdded).getTime());
     }, [safeAlbums]);
@@ -845,7 +857,7 @@ const App: React.FC = () => {
     }, []);
     
     const renderContent = () => {
-        const selectedAlbum = albums.find(a => a.id === selectedAlbumId);
+        const selectedAlbum = safeAlbums.find(a => a.id === selectedAlbumId);
         if (selectedAlbum) {
             return <AlbumDetail 
                         album={selectedAlbum} 
@@ -863,19 +875,19 @@ const App: React.FC = () => {
                             setSearchScopeAlbumId(selectedAlbum.id);
                             setSearchModalOpen(true);
                         }}
-                        allAlbums={albums}
+                        allAlbums={safeAlbums}
                         folders={safeFolders}
-                        spaces={spaces}
+                        spaces={safeSpaces}
                         onToast={triggerToast}
                     />;
         }
 
-        const selectedSpace = spaces.find(space => space.id === selectedSpaceId);
+        const selectedSpace = safeSpaces.find(space => space.id === selectedSpaceId);
         if (selectedSpace) {
             return <SpaceDetail
                         space={selectedSpace}
                         albums={safeAlbums}
-                        spaces={spaces}
+                        spaces={safeSpaces}
                         onBack={() => setSelectedSpaceId(null)}
                         onAddImage={() => openAddImageModal(null, [selectedSpace.id])}
                         onUpdateImage={handleUpdateImage}
@@ -916,12 +928,12 @@ const App: React.FC = () => {
             case Page.STATISTICS:
                 return <Statistics 
                             allImages={allImages} 
-                            levelingData={levelingData}
+                            levelingData={safeLeveling}
                             onCheckIn={() => addXp(5, '每日签到')}
                         />;
             case Page.SPACES:
                 return <SpaceOverview
-                            spaces={spaces}
+                            spaces={safeSpaces}
                             albums={safeAlbums}
                             layout={spaceLayout}
                             onLayoutChange={setSpaceLayout}
@@ -933,7 +945,7 @@ const App: React.FC = () => {
                         />;
             case Page.TRASH:
                 return <TrashPage
-                            trash={trash}
+                            trash={safeTrash}
                             onBack={() => setActivePage(Page.PROFILE)}
                             onRestore={handleRestoreTrash}
                             onDeletePermanently={handlePermanentlyDeleteTrash}
@@ -946,24 +958,24 @@ const App: React.FC = () => {
                             setTheme={setThemeName} 
                             mode={mode} 
                             setMode={setMode} 
-                            data={albums} 
+                            data={safeAlbums} 
                             setData={setAlbums} 
                             folders={safeFolders}
                             setFolders={setFolders}
-                            spaces={spaces}
+                            spaces={safeSpaces}
                             setSpaces={setSpaces}
                             onOpenSpaces={openSpaces}
-                            trash={trash}
+                            trash={safeTrash}
                             setTrash={setTrash}
-                            trashCount={trash.length}
+                            trashCount={safeTrash.length}
                             onOpenTrash={() => setActivePage(Page.TRASH)}
-                            profile={profile} 
+                            profile={safeProfile} 
                             setProfile={setProfile}
                             customFont={customFont}
                             setCustomFont={setCustomFont}
                             gridSize={gridSize}
                             setGridSize={setGridSize}
-                            levelingData={levelingData}
+                            levelingData={safeLeveling}
                             setLevelingData={setLevelingData}
                             isDeluxe={isDeluxe}
                             setIsDeluxe={setIsDeluxe}
@@ -999,7 +1011,7 @@ const App: React.FC = () => {
     const showNav = !selectedAlbumId && !selectedSpaceId && activePage !== Page.SPACES && activePage !== Page.TRASH && !isSelectionMode;
 
     const findAlbumName = (image: Image): string => {
-        const album = albums.find(a => a.images.some(i => i.id === image.id));
+        const album = safeAlbums.find(a => a.images.some(i => i.id === image.id));
         return album ? album.name : '未知相册';
     };
 
@@ -1041,7 +1053,7 @@ const App: React.FC = () => {
                 albumId={albumIdForNewImage}
                 lockAlbum={lockAlbumForNewImage}
                 albums={safeAlbums}
-                spaces={spaces}
+                spaces={safeSpaces}
                 initialSpaceIds={spaceIdsForNewImage}
                 onAlbumChange={setAlbumIdForNewImage}
                 onCreateAlbum={handleCreateDefaultAlbum}
@@ -1054,7 +1066,7 @@ const App: React.FC = () => {
                 onClose={() => setBatchImportModalOpen(false)}
                 onBatchAdd={handleBatchAddImages}
                 albums={safeAlbums}
-                spaces={spaces}
+                spaces={safeSpaces}
                 initialAlbumId={albumIdForNewImage}
                 initialSpaceIds={spaceIdsForNewImage}
             />

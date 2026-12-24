@@ -88,14 +88,48 @@ const hasWindowStorage = (): boolean =>
 
 const sanitizeUserId = (userId: string): string => userId.replace(/[^A-Za-z0-9_-]/g, '_');
 
+const getAccountModeKey = (safeUserId: string): string => `gallery-a-${safeUserId}-theme`;
+const getAccountThemeNameKey = (safeUserId: string): string => `gallery-a-${safeUserId}-theme-name`;
+
 const toAccountKey = (baseKey: string, safeUserId: string): string => {
-  if (baseKey === 'theme') return `gallery-a-${safeUserId}-theme`;
+  if (baseKey === BASE_STORAGE_KEYS.mode) return getAccountModeKey(safeUserId);
+  if (baseKey === BASE_STORAGE_KEYS.themeName) return getAccountThemeNameKey(safeUserId);
   if (baseKey.startsWith('gallery-')) return `gallery-a-${safeUserId}-${baseKey.slice('gallery-'.length)}`;
   return baseKey;
 };
 
 export const getAccountSyncMetaKey = (userId: string): string =>
   toAccountKey(BASE_STORAGE_KEYS.syncMeta, sanitizeUserId(userId));
+
+export const getAccountThemeStorageKeys = (userId: string): { themeName: string; mode: string } => {
+  const safeUserId = sanitizeUserId(userId);
+  return {
+    themeName: getAccountThemeNameKey(safeUserId),
+    mode: getAccountModeKey(safeUserId),
+  };
+};
+
+/**
+ * Earlier builds stored both the theme name and light/dark mode under the same
+ * account key (`gallery-a-<id>-theme`). Move a leftover theme name to its own
+ * key so the mode key can hold `light`/`dark` again.
+ */
+export const migrateLegacyAccountThemeKeys = (storage: Storage, userId: string): void => {
+  const safeUserId = sanitizeUserId(userId);
+  const modeKey = getAccountModeKey(safeUserId);
+  const themeNameKey = getAccountThemeNameKey(safeUserId);
+  const legacyRaw = storage.getItem(modeKey);
+  if (legacyRaw === null || storage.getItem(themeNameKey) !== null) return;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(legacyRaw);
+  } catch {
+    return;
+  }
+  if (typeof parsed !== 'string' || parsed === 'light' || parsed === 'dark') return;
+  storage.setItem(themeNameKey, legacyRaw);
+  storage.removeItem(modeKey);
+};
 
 const safeReadJson = <T,>(storage: Storage, key: string): T | null => {
   try {
@@ -134,6 +168,13 @@ const resolveInitialIdentity = (): StoredIdentity => {
   const storage = window.localStorage;
   const stored = safeReadJson<StoredIdentity>(storage, BASE_STORAGE_KEYS.identity);
   if (stored && (stored.kind === 'guest' || (stored.kind === 'account' && stored.userId))) {
+    if (stored.kind === 'account' && stored.userId) {
+      try {
+        migrateLegacyAccountThemeKeys(storage, stored.userId);
+      } catch (error) {
+        console.error('Failed to migrate legacy account theme keys', error);
+      }
+    }
     return { ...stored, onboarded: stored.onboarded !== false };
   }
 
@@ -147,6 +188,7 @@ const resolveInitialIdentity = (): StoredIdentity => {
     };
     try {
       migrateLegacyKeysForAccount(storage, auth.user.id);
+      migrateLegacyAccountThemeKeys(storage, auth.user.id);
       addRegistryEntry(storage, auth.user.id, identity.username || '账号');
       const sessions = safeReadJson<Record<string, unknown>>(storage, BASE_STORAGE_KEYS.accountSessions) ?? {};
       sessions[auth.user.id] = auth;
@@ -180,7 +222,7 @@ const ACCOUNT_PREFIX = ACTIVE_IDENTITY.kind === 'account' && ACTIVE_IDENTITY.use
 
 const mapStorageKey = (baseKey: string): string => {
   if (!ACCOUNT_PREFIX || GLOBAL_KEY_VALUES.has(baseKey)) return baseKey;
-  return baseKey === 'theme' ? `${ACCOUNT_PREFIX}theme` : toAccountKey(baseKey, ACCOUNT_PREFIX.slice('gallery-a-'.length, -1));
+  return toAccountKey(baseKey, ACCOUNT_PREFIX.slice('gallery-a-'.length, -1));
 };
 
 /**

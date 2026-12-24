@@ -12,8 +12,10 @@ import {
 import {
   ApiError,
   apiFetch,
+  buildPostPushSyncMeta,
   getDeviceName,
   getOrCreateDeviceId,
+  hasPendingLocalChange,
   loadAuth,
   loadSyncMeta,
   readError,
@@ -149,6 +151,8 @@ export function useCloudSync(): CloudSyncApi {
   const initialCheckDoneRef = useRef(false);
   const pendingPushRef = useRef(false);
   const refreshPromiseRef = useRef<Promise<AuthState | null> | null>(null);
+  const localChangeVersionRef = useRef(0);
+  const reschedulePushRef = useRef<(() => void) | null>(null);
 
   authRef.current = auth;
   metaRef.current = meta;
@@ -171,6 +175,18 @@ export function useCloudSync(): CloudSyncApi {
     saveSyncMeta(next);
     setMetaState(next);
   }, []);
+
+  const commitPushRevision = useCallback((userId: string, revision: number, pushedVersion: number): boolean => {
+    const nextMeta = buildPostPushSyncMeta(
+      userId,
+      revision,
+      pushedVersion,
+      localChangeVersionRef.current,
+      new Date().toISOString()
+    );
+    updateMeta(nextMeta);
+    return nextMeta.dirty;
+  }, [updateMeta]);
 
   const applyMergedLeveling = useCallback((cloudLeveling: LevelingData | null | undefined): LevelingData => {
     const localLeveling = readLocalLeveling();
@@ -293,6 +309,10 @@ export function useCloudSync(): CloudSyncApi {
   ): Promise<'ok' | 'conflict' | 'error'> => {
     const current = authRef.current;
     if (!current) return 'error';
+    const pushedVersion = localChangeVersionRef.current;
+    const scheduleFollowUpPush = () => {
+      if (authRef.current?.user.id === current.user.id) reschedulePushRef.current?.();
+    };
     const res = await authedFetch('/api/sync', {
       method: 'PUT',
       body: JSON.stringify({ baseRevision, data: snapshot, deviceId }),
@@ -307,12 +327,7 @@ export function useCloudSync(): CloudSyncApi {
       const serverRevision = body.serverRevision ?? 0;
       const serverData = body.serverData ?? null;
       if (serverData && snapshotsEqual(snapshot, serverData)) {
-        updateMeta({
-          userId: current.user.id,
-          baseRevision: serverRevision,
-          dirty: false,
-          lastSyncedAt: new Date().toISOString(),
-        });
+        const hasNewerChanges = commitPushRevision(current.user.id, serverRevision, pushedVersion);
         setStatus({
           revision: serverRevision,
           updatedAt: body.serverUpdatedAt ?? null,
@@ -322,23 +337,21 @@ export function useCloudSync(): CloudSyncApi {
         setLastError('');
         setLastPushResult({
           ok: true,
-          message: `本地与云端数据一致，已静默同步到云端版本 r${serverRevision}`,
+          message: hasNewerChanges
+            ? `已对齐云端版本 r${serverRevision}，正在继续上传本机新修改`
+            : `本地与云端数据一致，已静默同步到云端版本 r${serverRevision}`,
           at: new Date().toISOString(),
           fromRevision: baseRevision,
           toRevision: serverRevision,
         });
+        if (hasNewerChanges) scheduleFollowUpPush();
         return 'ok';
       }
       if (allowLevelMergeRetry && serverData && snapshotsEqualExceptLeveling(snapshot, serverData)) {
         const mergedLeveling = applyMergedLeveling(serverData.levelingData);
         const mergedSnapshot = { ...snapshot, levelingData: mergedLeveling };
         if (snapshotsEqual(mergedSnapshot, serverData)) {
-          updateMeta({
-            userId: current.user.id,
-            baseRevision: serverRevision,
-            dirty: false,
-            lastSyncedAt: new Date().toISOString(),
-          });
+          const hasNewerChanges = commitPushRevision(current.user.id, serverRevision, pushedVersion);
           setStatus({
             revision: serverRevision,
             updatedAt: body.serverUpdatedAt ?? null,
@@ -348,11 +361,14 @@ export function useCloudSync(): CloudSyncApi {
           setLastError('');
           setLastPushResult({
             ok: true,
-            message: `已自动合并等级到云端版本 r${serverRevision}`,
+            message: hasNewerChanges
+              ? `已自动合并等级到云端版本 r${serverRevision}，正在继续上传本机新修改`
+              : `已自动合并等级到云端版本 r${serverRevision}`,
             at: new Date().toISOString(),
             fromRevision: baseRevision,
             toRevision: serverRevision,
           });
+          if (hasNewerChanges) scheduleFollowUpPush();
           return 'ok';
         }
         const retried = await doPushSnapshot(mergedSnapshot, serverRevision, false);
@@ -397,12 +413,7 @@ export function useCloudSync(): CloudSyncApi {
     }
 
     const body = await res.json() as { revision: number; updatedAt: string };
-    updateMeta({
-      userId: current.user.id,
-      baseRevision: body.revision,
-      dirty: false,
-      lastSyncedAt: new Date().toISOString(),
-    });
+    const hasNewerChanges = commitPushRevision(current.user.id, body.revision, pushedVersion);
     setStatus({
       revision: body.revision,
       updatedAt: body.updatedAt,
@@ -412,13 +423,16 @@ export function useCloudSync(): CloudSyncApi {
     setLastError('');
     setLastPushResult({
       ok: true,
-      message: `上传成功，云端版本 r${baseRevision} → r${body.revision}`,
+      message: hasNewerChanges
+        ? `上传成功，云端版本 r${baseRevision} → r${body.revision}，正在继续上传本机新修改`
+        : `上传成功，云端版本 r${baseRevision} → r${body.revision}`,
       at: new Date().toISOString(),
       fromRevision: baseRevision,
       toRevision: body.revision,
     });
+    if (hasNewerChanges) scheduleFollowUpPush();
     return 'ok';
-  }, [applyMergedLeveling, authedFetch, deviceId, updateMeta]);
+  }, [applyMergedLeveling, authedFetch, commitPushRevision, deviceId, updateMeta]);
 
   const doPush = useCallback(async (
     snapshot?: AppBackupData,
@@ -458,7 +472,11 @@ export function useCloudSync(): CloudSyncApi {
     });
     if (result === 'ok') {
       const revision = metaRef.current?.baseRevision;
-      setNotice(revision !== undefined ? `同步成功，云端版本 r${revision}` : '同步成功');
+      if (metaRef.current?.dirty) {
+        setNotice(revision !== undefined ? `已同步到 r${revision}，正在继续上传本机新修改` : '正在继续上传本机新修改');
+      } else {
+        setNotice(revision !== undefined ? `同步成功，云端版本 r${revision}` : '同步成功');
+      }
       return true;
     }
     if (result === undefined) {
@@ -532,6 +550,7 @@ export function useCloudSync(): CloudSyncApi {
       return;
     }
     await withBusy(async () => {
+      const checkVersion = localChangeVersionRef.current;
       if (!silent) {
         setLastError('');
         setNotice('');
@@ -545,10 +564,16 @@ export function useCloudSync(): CloudSyncApi {
 
         const current = authRef.current;
         if (!current) return;
-        const { baseRevision, dirty } = resolveSyncBaseline(
+        const baseline = resolveSyncBaseline(
           metaRef.current,
           current.user.id,
           hasLocalLibraryData()
+        );
+        const baseRevision = baseline.baseRevision;
+        const dirty = hasPendingLocalChange(
+          baseline.dirty,
+          checkVersion,
+          localChangeVersionRef.current
         );
 
         const cloudLeveling = st.levelingData ?? null;
@@ -560,7 +585,29 @@ export function useCloudSync(): CloudSyncApi {
 
         if (st.revision > baseRevision) {
           const lib = await fetchLibrary();
-          if (dirty) {
+          const latestCurrent = authRef.current;
+          if (!latestCurrent) return;
+          const latestBaseline = resolveSyncBaseline(
+            metaRef.current,
+            latestCurrent.user.id,
+            hasLocalLibraryData()
+          );
+          const latestDirty = hasPendingLocalChange(
+            latestBaseline.dirty,
+            checkVersion,
+            localChangeVersionRef.current
+          );
+          const latestBaseRevision = latestBaseline.baseRevision;
+
+          if (st.revision <= latestBaseRevision) {
+            if (latestDirty) {
+              const result = await doPush();
+              if (result === 'ok' && !silent) setNotice('本机修改已上传，云端已是最新');
+            }
+            return;
+          }
+
+          if (latestDirty) {
             const localSnapshot = buildBackupSnapshot({ includeWebdav: true });
             const mergedLocalSnapshot = {
               ...localSnapshot,
@@ -568,7 +615,7 @@ export function useCloudSync(): CloudSyncApi {
             };
             if (lib.data && snapshotsEqual(mergedLocalSnapshot, lib.data)) {
               updateMeta({
-                userId: current.user.id,
+                userId: latestCurrent.user.id,
                 baseRevision: lib.revision,
                 dirty: false,
                 lastSyncedAt: new Date().toISOString(),
@@ -732,10 +779,11 @@ export function useCloudSync(): CloudSyncApi {
       return;
     }
 
+    const localSnapshot = buildBackupSnapshot({ includeWebdav: true });
     const mergedLocalData = {
-      ...currentConflict.localData,
+      ...localSnapshot,
       levelingData: mergeLeveling(
-        currentConflict.localData.levelingData,
+        localSnapshot.levelingData,
         currentConflict.serverData?.levelingData
       ),
     };
@@ -767,6 +815,7 @@ export function useCloudSync(): CloudSyncApi {
   const markDirtyForCurrentUser = useCallback(() => {
     const current = authRef.current;
     if (!current) return;
+    localChangeVersionRef.current += 1;
     const localMeta = metaRef.current;
     if (!localMeta || localMeta.userId !== current.user.id) {
       updateMeta({
@@ -798,6 +847,13 @@ export function useCloudSync(): CloudSyncApi {
     };
     pushTimerRef.current = window.setTimeout(attempt, PUSH_DEBOUNCE_MS);
   }, [markDirtyForCurrentUser, pushNow]);
+
+  useEffect(() => {
+    reschedulePushRef.current = schedulePush;
+    return () => {
+      reschedulePushRef.current = null;
+    };
+  }, [schedulePush]);
 
   useEffect(() => {
     const handleLocalChange = (event: Event) => {

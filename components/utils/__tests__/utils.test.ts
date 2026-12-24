@@ -7,9 +7,9 @@ import { calculateLevel, mergeLeveling } from '../leveling';
 import { calculateCheckinStreaks } from '../streaks';
 import { DEFAULT_SPACES, mergeDefaultSpaces } from '../spaces';
 import { getTrashRemainingDays, purgeExpiredTrash } from '../trash';
-import { getAccountSyncMetaKey } from '../backup';
+import { getAccountSyncMetaKey, getAccountThemeStorageKeys, migrateLegacyAccountThemeKeys } from '../backup';
 import { parseDateInput } from '../date';
-import { resolveSyncBaseline, type SyncMeta } from '../cloud';
+import { buildPostPushSyncMeta, hasPendingLocalChange, resolveSyncBaseline, type SyncMeta } from '../cloud';
 import { isPrivateHost, matchesAllowedHost, validateProxyTarget } from '../../../functions/api/proxy';
 
 const formatLocal = (date: Date): string => {
@@ -58,6 +58,46 @@ describe('data validation', () => {
 
         expect(leveling.totalXp).toBe(12);
         expect(leveling.checkInHistory).toEqual(['2026-12-08']);
+    });
+
+    it('returns safe empty collections for non-array or invalid entries', () => {
+        expect(normalizeAlbums('not-an-array')).toEqual([]);
+        expect(normalizeAlbums([null])).toEqual([]);
+        const albums = normalizeAlbums([{ id: 'a', name: 'x', images: [null, { title: 'no url' }] }]);
+        expect(albums).toHaveLength(1);
+        expect(albums[0].images).toEqual([]);
+        expect(normalizeSpaces({ bad: true })).toEqual([]);
+    });
+});
+
+describe('account theme storage keys', () => {
+    it('maps theme name and light/dark mode to distinct account keys', () => {
+        const keys = getAccountThemeStorageKeys('user/with spaces');
+        expect(keys.themeName).toBe('gallery-a-user_with_spaces-theme-name');
+        expect(keys.mode).toBe('gallery-a-user_with_spaces-theme');
+        expect(keys.themeName).not.toBe(keys.mode);
+    });
+
+    it('moves a legacy theme name out of the mode key and keeps a valid mode untouched', () => {
+        const map = new Map<string, string>();
+        const storage: Storage = {
+            get length() { return map.size; },
+            clear: () => map.clear(),
+            getItem: (key: string) => map.has(key) ? map.get(key)! : null,
+            key: (index: number) => Array.from(map.keys())[index] ?? null,
+            removeItem: (key: string) => { map.delete(key); },
+            setItem: (key: string, value: string) => { map.set(key, String(value)); },
+        };
+
+        storage.setItem('gallery-a-u1-theme', JSON.stringify('薄荷'));
+        migrateLegacyAccountThemeKeys(storage, 'u1');
+        expect(storage.getItem('gallery-a-u1-theme-name')).toBe(JSON.stringify('薄荷'));
+        expect(storage.getItem('gallery-a-u1-theme')).toBeNull();
+
+        storage.setItem('gallery-a-u2-theme', JSON.stringify('dark'));
+        migrateLegacyAccountThemeKeys(storage, 'u2');
+        expect(storage.getItem('gallery-a-u2-theme')).toBe(JSON.stringify('dark'));
+        expect(storage.getItem('gallery-a-u2-theme-name')).toBeNull();
     });
 });
 
@@ -190,6 +230,14 @@ describe('account sync metadata', () => {
             baseRevision: 5,
             dirty: false,
         });
+    });
+
+    it('keeps dirty when local data changes while a push or check is in flight', () => {
+        expect(buildPostPushSyncMeta('user-a', 6, 3, 3, '2026-12-24T00:00:00.000Z').dirty).toBe(false);
+        expect(buildPostPushSyncMeta('user-a', 6, 3, 4, '2026-12-24T00:00:00.000Z').dirty).toBe(true);
+        expect(hasPendingLocalChange(false, 3, 3)).toBe(false);
+        expect(hasPendingLocalChange(false, 3, 4)).toBe(true);
+        expect(hasPendingLocalChange(true, 3, 3)).toBe(true);
     });
 });
 

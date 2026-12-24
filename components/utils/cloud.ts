@@ -32,6 +32,25 @@ export const resolveSyncBaseline = (
   };
 };
 
+export const buildPostPushSyncMeta = (
+  userId: string,
+  revision: number,
+  pushedVersion: number,
+  currentVersion: number,
+  syncedAt: string
+): SyncMeta => ({
+  userId,
+  baseRevision: revision,
+  dirty: currentVersion !== pushedVersion,
+  lastSyncedAt: syncedAt,
+});
+
+export const hasPendingLocalChange = (
+  dirty: boolean,
+  checkVersion: number,
+  currentVersion: number
+): boolean => dirty || currentVersion !== checkVersion;
+
 export interface CloudStatus {
   revision: number;
   updatedAt: string | null;
