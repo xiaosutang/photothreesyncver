@@ -208,8 +208,8 @@ export const normalizeLeveling = (input: unknown, fallback: LevelingData): Level
     return {
         totalXp: Math.max(0, toFiniteNumber(input.totalXp, fallback.totalXp)),
         checkInHistory: Array.from(new Set(rawHistory)),
-        lastLoginDate: typeof input.lastLoginDate === 'string' ? input.lastLoginDate : null,
+        lastLoginDate: typeof input.lastLoginDate === 'string' ? input.lastLoginDate : fallback.lastLoginDate,
         dailyXpGained: Math.max(0, toFiniteNumber(input.dailyXpGained, fallback.dailyXpGained)),
-        xpHistory: normalizeXpHistory(input.xpHistory),
+        xpHistory: Array.isArray(input.xpHistory) ? normalizeXpHistory(input.xpHistory) : fallback.xpHistory,
     };
 };

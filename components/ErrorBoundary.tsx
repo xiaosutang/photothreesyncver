@@ -1,6 +1,6 @@
 import React from 'react';
 import { toLocalDateKey } from './utils/date';
-import { STORAGE_KEYS } from './utils/backup';
+import { STORAGE_KEYS, collectRecoveryStorageKeys } from './utils/backup';
 
 const SENSITIVE_RECOVERY_KEYS = new Set<string>([
     STORAGE_KEYS.auth,
@@ -8,16 +8,8 @@ const SENSITIVE_RECOVERY_KEYS = new Set<string>([
     STORAGE_KEYS.webdavPassword,
 ]);
 
-const RECOVERY_KEYS = Array.from(new Set([
-    ...Object.values(STORAGE_KEYS),
-    'gallery-data',
-    'gallery-folders',
-    'gallery-spaces',
-    'gallery-trash',
-    'gallery-profile',
-    'gallery-leveling',
-    'theme',
-])).filter((key) => !SENSITIVE_RECOVERY_KEYS.has(key));
+const getRecoveryKeys = (): string[] =>
+    collectRecoveryStorageKeys(window.localStorage, SENSITIVE_RECOVERY_KEYS);
 
 interface ErrorBoundaryState {
     error: Error | null;
@@ -36,7 +28,7 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, Error
 
     private handleExport = () => {
         const data: Record<string, unknown> = {};
-        RECOVERY_KEYS.forEach((key) => {
+        getRecoveryKeys().forEach((key) => {
             const raw = window.localStorage.getItem(key);
             if (raw === null) return;
             try {
@@ -66,12 +58,7 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, Error
         if (!confirmed) return;
         const secondConfirmed = window.confirm('请再次确认：删除后只能从你之前导出的备份恢复。');
         if (!secondConfirmed) return;
-        const keysToRemove = new Set<string>(RECOVERY_KEYS);
-        for (let index = 0; index < window.localStorage.length; index += 1) {
-            const key = window.localStorage.key(index);
-            if (key && key.startsWith('gallery-')) keysToRemove.add(key);
-        }
-        keysToRemove.add('theme');
+        const keysToRemove = new Set<string>(getRecoveryKeys());
         keysToRemove.forEach((key) => window.localStorage.removeItem(key));
         window.sessionStorage.removeItem(STORAGE_KEYS.webdavPassword);
         window.location.reload();

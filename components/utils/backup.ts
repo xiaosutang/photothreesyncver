@@ -466,6 +466,15 @@ const countRawImages = (albums: unknown[]): number =>
 const has = (record: Record<string, unknown>, key: string): boolean =>
   Object.prototype.hasOwnProperty.call(record, key);
 
+const hasInvalidMediaCollections = (albums: unknown[]): boolean =>
+  albums.some((album) => {
+    if (!isRecord(album)) return false;
+    if (has(album, 'images') && !Array.isArray(album.images)) return true;
+    if (!Array.isArray(album.images)) return false;
+    return album.images.some((image) =>
+      isRecord(image) && has(image, 'tags') && !Array.isArray(image.tags));
+  });
+
 /**
  * Validates an imported/cloud payload (legacy album array or full backup object).
  * Only fields that are present in the payload are returned, so partial legacy imports keep other settings.
@@ -473,6 +482,9 @@ const has = (record: Record<string, unknown>, key: string): boolean =>
 export const parseBackupPayload = (input: unknown): BackupParseResult => {
   try {
     if (Array.isArray(input)) {
+      if (hasInvalidMediaCollections(input)) {
+        return { ok: false, error: 'Some media entries are invalid' };
+      }
       const albums = normalizeAlbums(input);
       if (albums.length < input.length) return { ok: false, error: 'Some albums are invalid' };
       if (albums.reduce((total, album) => total + album.images.length, 0) < countRawImages(input)) {
@@ -485,6 +497,9 @@ export const parseBackupPayload = (input: unknown): BackupParseResult => {
       return { ok: false, error: 'Invalid data format' };
     }
 
+    if (hasInvalidMediaCollections(input.albums)) {
+      return { ok: false, error: 'Some media entries are invalid' };
+    }
     const albums = normalizeAlbums(input.albums);
     if (albums.length < input.albums.length) return { ok: false, error: 'Some albums are invalid' };
     if (albums.reduce((total, album) => total + album.images.length, 0) < countRawImages(input.albums)) {
@@ -528,7 +543,15 @@ export const parseBackupPayload = (input: unknown): BackupParseResult => {
       data.profile = normalizeProfile(record.profile, DEFAULT_PROFILE);
     }
     if (isRecord(record.levelingData)) {
-      data.levelingData = normalizeLeveling(record.levelingData, DEFAULT_LEVELING);
+      const rawLeveling = record.levelingData;
+      const normalized = normalizeLeveling(rawLeveling, DEFAULT_LEVELING);
+      const partial: Partial<LevelingData> = { ...normalized };
+      if (!has(rawLeveling, 'totalXp')) delete partial.totalXp;
+      if (!has(rawLeveling, 'checkInHistory') && !has(rawLeveling, 'lastCheckInDate')) delete partial.checkInHistory;
+      if (!has(rawLeveling, 'lastLoginDate')) delete partial.lastLoginDate;
+      if (!has(rawLeveling, 'dailyXpGained')) delete partial.dailyXpGained;
+      if (!has(rawLeveling, 'xpHistory')) delete partial.xpHistory;
+      data.levelingData = partial as LevelingData;
     }
     if (typeof record.customFont === 'string') data.customFont = record.customFont;
     if (GRID_SIZES.includes(record.gridSize as GridSize)) data.gridSize = record.gridSize as GridSize;
@@ -596,10 +619,58 @@ export const applyBackupSnapshot = (
   }
 };
 
+const createEmptyStorage = (): Storage => ({
+  get length() { return 0; },
+  clear: () => undefined,
+  getItem: () => null,
+  key: () => null,
+  removeItem: () => undefined,
+  setItem: () => undefined,
+});
+
 export const hasLocalLibraryData = (storage: Storage = window.localStorage): boolean => {
-  const albums = readJson(storage, STORAGE_KEYS.albums, []);
-  const folders = readJson(storage, STORAGE_KEYS.folders, []);
-  return (Array.isArray(albums) && albums.length > 0) || (Array.isArray(folders) && folders.length > 0);
+  const emptyStorage = createEmptyStorage();
+  return BACKUP_FIELDS.some((field) => {
+    const current = field.read(storage);
+    const defaultValue = field.read(emptyStorage);
+    return JSON.stringify(current) !== JSON.stringify(defaultValue);
+  });
+};
+
+export const hasLocalDataForAccount = (
+  userId: string,
+  storage: Storage = window.localStorage
+): boolean => {
+  const safeUserId = sanitizeUserId(userId);
+  const keyMap = new Map<string, string>();
+  (Object.entries(BASE_STORAGE_KEYS) as Array<[StorageKeyName, string]>).forEach(([name, baseKey]) => {
+    const currentKey = STORAGE_KEYS[name];
+    const targetKey = GLOBAL_KEY_NAMES.includes(name) ? baseKey : toAccountKey(baseKey, safeUserId);
+    keyMap.set(currentKey, targetKey);
+  });
+  const accountStorage: Storage = {
+    get length() { return storage.length; },
+    clear: () => undefined,
+    getItem: (key) => storage.getItem(keyMap.get(key) ?? key),
+    key: (index) => storage.key(index),
+    removeItem: () => undefined,
+    setItem: () => undefined,
+  };
+  return hasLocalLibraryData(accountStorage);
+};
+
+export const collectRecoveryStorageKeys = (
+  storage: Storage,
+  sensitiveKeys: Iterable<string>
+): string[] => {
+  const sensitive = new Set(sensitiveKeys);
+  const keys = new Set<string>(Object.values(BASE_STORAGE_KEYS));
+  keys.add('theme');
+  for (let index = 0; index < storage.length; index += 1) {
+    const key = storage.key(index);
+    if (key && (key.startsWith('gallery-') || key === 'theme')) keys.add(key);
+  }
+  return Array.from(keys).filter((key) => !sensitive.has(key));
 };
 
 export const isSyncableStorageKey = (key: string): boolean =>

@@ -60,6 +60,21 @@ describe('data validation', () => {
         expect(leveling.checkInHistory).toEqual(['2026-12-08']);
     });
 
+    it('keeps fallback history and login date for partial leveling payloads', () => {
+        const fallback: LevelingData = {
+            totalXp: 20,
+            checkInHistory: ['2026-12-08'],
+            lastLoginDate: '2026-12-08',
+            dailyXpGained: 10,
+            xpHistory: [{ timestamp: '2026-12-08T00:00:00.000Z', reason: '每日签到', amount: 5 }],
+        };
+        const leveling = normalizeLeveling({ totalXp: 100 }, fallback);
+        expect(leveling.totalXp).toBe(100);
+        expect(leveling.lastLoginDate).toBe('2026-12-08');
+        expect(leveling.xpHistory).toEqual(fallback.xpHistory);
+        expect(leveling.checkInHistory).toEqual(['2026-12-08']);
+    });
+
     it('returns safe empty collections for non-array or invalid entries', () => {
         expect(normalizeAlbums('not-an-array')).toEqual([]);
         expect(normalizeAlbums([null])).toEqual([]);

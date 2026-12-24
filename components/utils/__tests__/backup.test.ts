@@ -8,6 +8,7 @@ import {
   STORAGE_KEYS,
   applyBackupSnapshot,
   buildBackupSnapshot,
+  collectRecoveryStorageKeys,
   hasLocalLibraryData,
   parseBackupPayload,
 } from '../backup';
@@ -136,6 +137,38 @@ describe('global backup registry', () => {
     expect(parseBackupPayload([validAlbum, 'bad']).ok).toBe(false);
   });
 
+  it('rejects non-array images and tags instead of silently dropping them', () => {
+    expect(parseBackupPayload({ albums: [{ name: 'x', images: 'not-an-array' }] }).ok).toBe(false);
+    expect(parseBackupPayload([{ name: 'x', images: 'not-an-array' }]).ok).toBe(false);
+    expect(parseBackupPayload({
+      albums: [{ name: 'x', images: [{ url: 'https://example.com/a.jpg', tags: 'bad' }] }],
+    }).ok).toBe(false);
+    expect(parseBackupPayload({
+      albums: [{ name: 'x', images: [{ url: 'https://example.com/a.jpg', tags: ['ok'] }] }],
+    }).ok).toBe(true);
+  });
+
+  it('preserves local leveling fields missing from a partial backup', () => {
+    const storage = createMemoryStorage();
+    storage.setItem(STORAGE_KEYS.leveling, JSON.stringify({
+      totalXp: 20,
+      checkInHistory: ['2026-12-08'],
+      lastLoginDate: '2026-12-08',
+      dailyXpGained: 10,
+      xpHistory: [{ timestamp: '2026-12-08T00:00:00.000Z', reason: '每日签到', amount: 5 }],
+    }));
+    const parsed = parseBackupPayload({ albums: [], levelingData: { totalXp: 100 } });
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      applyBackupSnapshot(parsed.data, storage);
+    }
+    const leveling = JSON.parse(storage.getItem(STORAGE_KEYS.leveling) || '{}');
+    expect(leveling.totalXp).toBe(100);
+    expect(leveling.lastLoginDate).toBe('2026-12-08');
+    expect(leveling.xpHistory).toHaveLength(1);
+    expect(leveling.checkInHistory).toEqual(['2026-12-08']);
+  });
+
   it('applies a snapshot atomically and rolls back when storage fails', () => {
     const storage = createMemoryStorage();
     storage.setItem(STORAGE_KEYS.themeName, JSON.stringify('默认'));
@@ -177,6 +210,40 @@ describe('global backup registry', () => {
     expect(hasLocalLibraryData(storage)).toBe(false);
     storage.setItem(STORAGE_KEYS.albums, JSON.stringify([{ id: 'a', name: 'x', description: '', images: [], createdAt: '2026-01-01T00:00:00.000Z' }]));
     expect(hasLocalLibraryData(storage)).toBe(true);
+  });
+
+  it('treats local profile-only or settings-only changes as local data', () => {
+    const storage = createMemoryStorage();
+    storage.setItem(STORAGE_KEYS.profile, JSON.stringify({ name: '小明', signature: 'hi', avatarUrl: '/a.png', id: 'u1' }));
+    expect(hasLocalLibraryData(storage)).toBe(true);
+
+    const settingsStorage = createMemoryStorage();
+    settingsStorage.setItem(STORAGE_KEYS.font, JSON.stringify('https://example.com/font.woff2'));
+    expect(hasLocalLibraryData(settingsStorage)).toBe(true);
+  });
+
+  it('collects recovery keys across all accounts but excludes sensitive keys', () => {
+    const storage = createMemoryStorage();
+    storage.setItem('gallery-a-alice-data', JSON.stringify([]));
+    storage.setItem('gallery-a-bob-data', JSON.stringify([]));
+    storage.setItem('gallery-auth', JSON.stringify({ accessToken: 'x' }));
+    storage.setItem('gallery-account-sessions', JSON.stringify({}));
+    storage.setItem('gallery-webdav-password', JSON.stringify('secret'));
+    storage.setItem('theme', JSON.stringify('dark'));
+    storage.setItem('unrelated-key', JSON.stringify('keep'));
+
+    const keys = collectRecoveryStorageKeys(storage, [
+      'gallery-auth',
+      'gallery-account-sessions',
+      'gallery-webdav-password',
+    ]);
+    expect(keys).toContain('gallery-a-alice-data');
+    expect(keys).toContain('gallery-a-bob-data');
+    expect(keys).toContain('theme');
+    expect(keys).not.toContain('gallery-auth');
+    expect(keys).not.toContain('gallery-account-sessions');
+    expect(keys).not.toContain('gallery-webdav-password');
+    expect(keys).not.toContain('unrelated-key');
   });
 
   it('snapshot type contains all legacy backup fields', () => {

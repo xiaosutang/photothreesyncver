@@ -6,6 +6,7 @@ import {
   type ParsedBackup,
 } from './backup';
 import { calculateLevel } from './leveling';
+import { normalizeLeveling } from './dataValidation';
 import { resolveMediaType } from './media';
 
 export interface SnapshotSummary {
@@ -97,7 +98,7 @@ export const summarizeSnapshot = (snapshot: AppBackupData | null | undefined): S
   if (!data) return null;
 
   const { images, videos } = countMedia(data);
-  const leveling = data.levelingData ?? DEFAULT_LEVELING;
+  const leveling = normalizeLeveling(data.levelingData, DEFAULT_LEVELING);
   const profile = data.profile ?? DEFAULT_PROFILE;
   const { level } = calculateLevel(leveling.totalXp);
 
@@ -178,15 +179,15 @@ const FIELD_SPECS: FieldSpec[] = [
   {
     key: 'levelingData',
     label: '等级与经验',
-    value: (data) => data.levelingData ?? DEFAULT_LEVELING,
+    value: (data) => normalizeLeveling(data.levelingData, DEFAULT_LEVELING),
     format: (data) => {
-      const leveling = data.levelingData ?? DEFAULT_LEVELING;
+      const leveling = normalizeLeveling(data.levelingData, DEFAULT_LEVELING);
       const { level } = calculateLevel(leveling.totalXp);
       return `Lv.${level} · ${leveling.totalXp} XP · 签到 ${leveling.checkInHistory?.length ?? 0} 天`;
     },
     hint: (local, cloud) => {
-      const localLeveling = local.levelingData ?? DEFAULT_LEVELING;
-      const cloudLeveling = cloud.levelingData ?? DEFAULT_LEVELING;
+      const localLeveling = normalizeLeveling(local.levelingData, DEFAULT_LEVELING);
+      const cloudLeveling = normalizeLeveling(cloud.levelingData, DEFAULT_LEVELING);
       if (localLeveling.totalXp !== cloudLeveling.totalXp) {
         return localLeveling.totalXp > cloudLeveling.totalXp ? '本机等级更高' : '云端等级更高';
       }

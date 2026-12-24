@@ -112,7 +112,7 @@
 - **回归测试点**：push 在途时修改本地 → 响应后仍为 dirty 并触发下一次上传；checkCloud 在途修改 → 不覆盖本地或转为冲突提示。
 
 #### BUG-04 ErrorBoundary 的“导出后清除”范围不一致，丢失其他账号本机数据
-- [ ] 待修复
+- [x] 已修复
 - **位置**：`components/ErrorBoundary.tsx:11-20`（`RECOVERY_KEYS` 只包含当前身份 key）、`37-47`（导出只遍历 `RECOVERY_KEYS`）、`69-77`（清除时把所有 `gallery-*` 加入删除列表）
 - **验证结果**：运行实际逻辑确认：当前身份为 `alice` 时，`RECOVERY_KEYS` 包含 `gallery-a-alice-data`，不包含 `gallery-a-bob-data`；但 `handleReset` 用 `startsWith('gallery-')` 会把 Bob 的数据一并删除。
 - **影响**：错误恢复页“导出本地数据”留底后再“清除本地数据”，其他已记住账号中尚未同步的本机数据会无备份丢失。
@@ -156,7 +156,7 @@
 - **回归测试点**：切换账号保留已有 meta；仅本地设置修改不被当作无数据；云端更新时行为符合预期。
 
 #### BUG-08 `normalizeLeveling` 处理不完整对象会清空 `xpHistory` 和 `lastLoginDate`
-- [ ] 待修复
+- [x] 已修复
 - **位置**：`components/utils/dataValidation.ts:208-214`；`components/utils/backup.ts:488-489`
 - **验证结果**：运行真实 `normalizeLeveling({ totalXp: 100 }, fallback)`，返回 `lastLoginDate: null`、`xpHistory: []`，即使 fallback 里有值和记录。
 - **影响**：导入缺少字段的旧备份/手工 JSON 会丢失经验记录；`lastLoginDate` 变空还会导致当天再次触发“每日登录 +10 XP”。
@@ -164,7 +164,7 @@
 - **回归测试点**：部分字段 leveling 对象合并后不丢 `xpHistory`/`lastLoginDate`；完整对象行为不变。
 
 #### BUG-09 备份解析静默接受非数组的 `images` / `tags`
-- [ ] 待修复
+- [x] 已修复
 - **位置**：`components/utils/backup.ts:420-450`；`components/utils/dataValidation.ts:38-43`、`72-76`
 - **验证结果**：运行真实 `parseBackupPayload`：
   - `{ albums: [{ name:'x', images:'not-an-array' }] }` → `ok: true`，`images` 变成 `[]`；
