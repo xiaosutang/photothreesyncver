@@ -48,6 +48,52 @@ export const isPrivateHost = (hostname: string): boolean => {
   return false;
 };
 
+export const validateProxyTarget = (
+  target: URL,
+  allowedHosts: string[]
+): { status: number; message: string } | null => {
+  if (target.protocol !== "http:" && target.protocol !== "https:") {
+    return { status: 400, message: "Only http and https targets are allowed." };
+  }
+  const hostname = target.hostname.toLowerCase();
+  if (allowedHosts.length > 0 && !matchesAllowedHost(hostname, allowedHosts)) {
+    return { status: 403, message: "Target host is not allowed." };
+  }
+  if (isPrivateHost(hostname) && !matchesAllowedHost(hostname, allowedHosts)) {
+    return { status: 403, message: "Private or local targets are not allowed." };
+  }
+  return null;
+};
+
+const CORS_ERROR_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Content-Type": "text/plain; charset=utf-8",
+};
+
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+const MAX_REDIRECTS = 4;
+const FORWARD_REQUEST_HEADERS = [
+  "authorization",
+  "content-type",
+  "depth",
+  "if-match",
+  "if-none-match",
+  "accept-encoding",
+  "accept-language",
+  "accept",
+];
+
+const buildForwardHeaders = (source: Headers, targetUrl: URL, originalHost: string): Headers => {
+  const headers = new Headers();
+  for (const [key, value] of source.entries()) {
+    const lower = key.toLowerCase();
+    if (!FORWARD_REQUEST_HEADERS.includes(lower)) continue;
+    if (lower === "authorization" && targetUrl.host.toLowerCase() !== originalHost) continue;
+    headers.set(key, value);
+  }
+  return headers;
+};
+
 export const onRequest = async (context: any) => {
   const { request } = context;
 
@@ -92,68 +138,84 @@ export const onRequest = async (context: any) => {
     });
   }
 
-  const hostname = target.hostname.toLowerCase();
   const allowedHosts = getAllowedHosts(context);
-  if (allowedHosts.length > 0 && !matchesAllowedHost(hostname, allowedHosts)) {
-    return new Response("Target host is not allowed.", {
-      status: 403,
-      headers: { "Access-Control-Allow-Origin": "*" },
-    });
-  }
-
-  if (isPrivateHost(hostname) && !matchesAllowedHost(hostname, allowedHosts)) {
-    return new Response("Private or local targets are not allowed.", {
-      status: 403,
+  const initialError = validateProxyTarget(target, allowedHosts);
+  if (initialError) {
+    return new Response(initialError.message, {
+      status: initialError.status,
       headers: { "Access-Control-Allow-Origin": "*" },
     });
   }
 
   try {
-    // Clone headers to avoid modifying original request headers
-    const newHeaders = new Headers();
-    
-    // Copy allowlisted headers
-    const headersToForward = [
-      "authorization",
-      "content-type",
-      "depth",
-      "if-match",
-      "if-none-match",
-      "accept-encoding",
-      "accept-language",
-      "accept"
-    ];
+    const method = request.method;
+    let bodyBuffer: ArrayBuffer | null = null;
+    if (method !== "GET" && method !== "HEAD" && request.body) {
+      bodyBuffer = await request.arrayBuffer();
+    }
 
-    for (const [key, value] of request.headers.entries()) {
-      if (headersToForward.includes(key.toLowerCase())) {
-        newHeaders.set(key, value);
+    let currentUrl = target;
+    let currentMethod = method;
+    let response: Response | null = null;
+
+    for (let redirectCount = 0; redirectCount <= MAX_REDIRECTS; redirectCount += 1) {
+      const fetchOptions: RequestInit = {
+        method: currentMethod,
+        headers: buildForwardHeaders(request.headers, currentUrl, target.host.toLowerCase()),
+        redirect: "manual",
+      };
+      if (currentMethod !== "GET" && currentMethod !== "HEAD" && bodyBuffer) {
+        fetchOptions.body = bodyBuffer;
       }
+
+      const res = await fetch(currentUrl.toString(), fetchOptions);
+      if (!REDIRECT_STATUSES.has(res.status)) {
+        response = res;
+        break;
+      }
+
+      const location = res.headers.get("location");
+      if (!location) {
+        response = res;
+        break;
+      }
+      if (res.body) {
+        try { await res.body.cancel(); } catch { /* ignore */ }
+      }
+      if (redirectCount === MAX_REDIRECTS) {
+        return new Response("Too many redirects.", { status: 502, headers: CORS_ERROR_HEADERS });
+      }
+
+      let nextUrl: URL;
+      try {
+        nextUrl = new URL(location, currentUrl);
+      } catch {
+        return new Response("Invalid redirect location.", { status: 502, headers: CORS_ERROR_HEADERS });
+      }
+      const redirectError = validateProxyTarget(nextUrl, allowedHosts);
+      if (redirectError) {
+        return new Response(redirectError.message, { status: redirectError.status, headers: CORS_ERROR_HEADERS });
+      }
+
+      if (res.status === 303 || ((res.status === 301 || res.status === 302) && currentMethod === "POST")) {
+        currentMethod = "GET";
+        bodyBuffer = null;
+      }
+      currentUrl = nextUrl;
     }
 
-    // Set origin header if needed or let fetch handle it
-    const fetchOptions: RequestInit = {
-      method: request.method,
-      headers: newHeaders,
-      redirect: "follow",
-    };
-
-    // Forward request body for writing/uploading (PUT / POST)
-    if (request.method !== "GET" && request.method !== "HEAD" && request.body) {
-      fetchOptions.body = request.body;
+    if (!response) {
+      return new Response("Too many redirects.", { status: 502, headers: CORS_ERROR_HEADERS });
     }
-
-    const response = await fetch(targetUrl, fetchOptions);
 
     // Copy response headers and apply CORS
     const responseHeaders = new Headers();
     for (const [key, value] of response.headers.entries()) {
-      // Avoid copying strict security headers that may conflict
       if (!["content-security-policy", "access-control-allow-origin", "content-encoding", "content-length", "transfer-encoding", "connection"].includes(key.toLowerCase())) {
         responseHeaders.set(key, value);
       }
     }
-    
-    // Ensure CORS headers are present
+
     responseHeaders.set("Access-Control-Allow-Origin", "*");
     responseHeaders.set("Access-Control-Allow-Headers", "*");
     responseHeaders.set("Access-Control-Allow-Methods", "*");
@@ -166,7 +228,7 @@ export const onRequest = async (context: any) => {
   } catch (err: any) {
     return new Response(`Proxy error: ${err.message || err}`, {
       status: 500,
-      headers: { 
+      headers: {
         "Access-Control-Allow-Origin": "*",
         "Content-Type": "text/plain; charset=utf-8"
       },

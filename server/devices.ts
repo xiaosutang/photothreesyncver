@@ -72,7 +72,7 @@ export const recordUserDevice = async (
       )
       values (
         ${userId}::uuid, ${meta.deviceId}, ${meta.deviceName}, ${meta.userAgent}, ${meta.ip},
-        now(), ${lastLoginAt}::timestamptz, now(), ${isLogin ? 1 : 0}
+        now(), coalesce(${lastLoginAt}::timestamptz, now()), now(), ${isLogin ? 1 : 0}
       )
       on conflict (user_id, device_id) do update set
         device_name = coalesce(excluded.device_name, user_devices.device_name),

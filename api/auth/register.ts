@@ -16,6 +16,12 @@ import {
   issueTokens,
 } from '../../server/auth.js';
 import { readDeviceMeta, recordUserDevice } from '../../server/devices.js';
+import {
+  buildRateLimitKey,
+  checkRateLimit,
+  clearRateLimit,
+  recordRateLimitFailure,
+} from '../../server/rateLimit.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (handlePreflight(req, res)) return;
@@ -31,6 +37,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
   if (password.length < PASSWORD_MIN_LENGTH || password.length > PASSWORD_MAX_LENGTH) {
     return sendError(res, 400, `密码长度需为 ${PASSWORD_MIN_LENGTH}-${PASSWORD_MAX_LENGTH} 位`);
+  }
+
+  const rateLimitKey = buildRateLimitKey(deviceMeta.ip, username);
+  const limitStatus = checkRateLimit(rateLimitKey);
+  if (limitStatus.blocked) {
+    res.setHeader('Retry-After', String(limitStatus.retryAfterSeconds));
+    return sendError(res, 429, `尝试次数过多，请在 ${limitStatus.retryAfterSeconds} 秒后重试`, 'TOO_MANY_ATTEMPTS');
   }
 
   try {
@@ -51,6 +64,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const user = rows[0] as { id: string; username: string } | undefined;
     if (!user) throw new Error('Failed to create user');
 
+    clearRateLimit(rateLimitKey);
     const tokens = await issueTokens(sql, user.id, deviceMeta.deviceId);
     await recordUserDevice(sql, user.id, deviceMeta, true);
     return sendJson(res, 201, {
@@ -59,6 +73,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     });
   } catch (error) {
     if (isUniqueViolation(error)) {
+      recordRateLimitFailure(rateLimitKey);
       return sendError(res, 409, '用户名已被注册', 'USERNAME_TAKEN');
     }
     console.error('register failed', error);

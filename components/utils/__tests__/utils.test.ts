@@ -9,7 +9,7 @@ import { DEFAULT_SPACES, mergeDefaultSpaces } from '../spaces';
 import { getTrashRemainingDays, purgeExpiredTrash } from '../trash';
 import { getAccountSyncMetaKey } from '../backup';
 import { resolveSyncBaseline, type SyncMeta } from '../cloud';
-import { isPrivateHost, matchesAllowedHost } from '../../../functions/api/proxy';
+import { isPrivateHost, matchesAllowedHost, validateProxyTarget } from '../../../functions/api/proxy';
 
 const formatLocal = (date: Date): string => {
     const year = date.getFullYear();
@@ -215,6 +215,26 @@ describe('proxy host guard', () => {
         expect(matchesAllowedHost('a.example.com', ['*.example.com'])).toBe(true);
         expect(matchesAllowedHost('example.com', ['*.example.com'])).toBe(false);
         expect(matchesAllowedHost('[::1]', ['::1'])).toBe(true);
+    });
+
+    it('validates redirect targets with the same host and private-network rules', () => {
+        expect(validateProxyTarget(new URL('https://dav.jianguoyun.com/dav/a.json'), ['dav.jianguoyun.com'])).toBeNull();
+        expect(validateProxyTarget(new URL('http://127.0.0.1/admin'), [])).toEqual({
+            status: 403,
+            message: 'Private or local targets are not allowed.',
+        });
+        expect(validateProxyTarget(new URL('http://127.0.0.1/admin'), ['dav.jianguoyun.com'])).toEqual({
+            status: 403,
+            message: 'Target host is not allowed.',
+        });
+        expect(validateProxyTarget(new URL('https://evil.example.com/'), ['dav.jianguoyun.com'])).toEqual({
+            status: 403,
+            message: 'Target host is not allowed.',
+        });
+        expect(validateProxyTarget(new URL('ftp://dav.jianguoyun.com/'), ['dav.jianguoyun.com'])).toEqual({
+            status: 400,
+            message: 'Only http and https targets are allowed.',
+        });
     });
 });
 

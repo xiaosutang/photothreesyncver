@@ -44,10 +44,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return sendError(res, 401, '登录已过期，请重新登录', 'INVALID_REFRESH_TOKEN');
     }
 
-    await sql`
+    const revoked = await sql`
       update sessions set revoked_at = now()
       where id = ${session.session_id}::uuid and revoked_at is null
-    `;
+      returning id
+    ` as Array<{ id: string }>;
+    if (revoked.length === 0) {
+      return sendError(res, 401, '登录已过期，请重新登录', 'INVALID_REFRESH_TOKEN');
+    }
     const tokens = await issueTokens(sql, session.user_id, deviceMeta.deviceId);
     await recordUserDevice(sql, session.user_id, deviceMeta, false);
     return sendJson(res, 200, {
