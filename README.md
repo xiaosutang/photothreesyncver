@@ -81,10 +81,12 @@ npm run build
 - `gallery-active-identity` 记录当前身份；`gallery-account-registry` 记录记住的账号；`gallery-account-sessions` 保存各账号本地会话令牌（仅本机，不上传云端）。
 - 旧版本已登录账号在首次打开新版本时会自动把原有 `gallery-*` 数据迁移到该账号命名空间。
 
-## 后续 iOS / IPA（规划）
+## iOS / IPA
 
-- 使用 Capacitor 包装同一套 Vite 前端，`VITE_API_BASE_URL` 指向 Vercel 地址。
-- GitHub Actions `macos-latest` 执行 `npm ci → typecheck/test/build → npx cap sync ios → xcodebuild archive`（关闭签名），将 `.app` 打成 `Payload/` 压缩为未签名 `.ipa` 作为 artifact 上传，由用户自行签名安装。
+- iOS 端是现有 Web 端的原生重写，工程位于 `ios/`，与 Win/Web 端文件分开，功能与使用方式与 Web 端保持一致。
+- 技术栈：SwiftUI + iOS 26 原生 Liquid Glass，最低 iOS 26，Bundle ID `com.reverie.app`；后端与云同步协议完全复用现有 API。
+- 计划与待办见 `ios/TODO.md`，iOS 独立更新日志见 `ios/CHANGELOG.md`。
+- 涉及 `ios/` 的改动推送后，由 GitHub Actions 自动打包 IPA（workflow 配置前先向用户说明方案并获允许）。
 
 ## 数据说明
 
