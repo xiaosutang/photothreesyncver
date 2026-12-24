@@ -23,6 +23,7 @@ final class AppState {
     var selectedTab: AppTab = .albums
 
     init() {
+        URLCache.shared = URLCache(memoryCapacity: 64 * 1024 * 1024, diskCapacity: 256 * 1024 * 1024)
         let store = LocalStore()
         let keychain = KeychainStore()
         let api = APIClient()

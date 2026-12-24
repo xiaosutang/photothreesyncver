@@ -1,10 +1,23 @@
 import Foundation
 import Security
 
+private final class KeychainMemory: @unchecked Sendable {
+    var values: [String: Data] = [:]
+}
+
 struct KeychainStore: Sendable {
-    private let service = "com.reverie.app"
+    private let service: String
+    private let memory: KeychainMemory?
+
+    init(service: String = "com.reverie.app", inMemory: Bool = false) {
+        self.service = service
+        self.memory = inMemory ? KeychainMemory() : nil
+    }
 
     func data(for key: String) -> Data? {
+        if let memory {
+            return memory.values[key]
+        }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -19,6 +32,14 @@ struct KeychainStore: Sendable {
     }
 
     func setData(_ data: Data?, for key: String) {
+        if let memory {
+            if let data {
+                memory.values[key] = data
+            } else {
+                memory.values.removeValue(forKey: key)
+            }
+            return
+        }
         let baseQuery: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,

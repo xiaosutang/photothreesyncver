@@ -160,11 +160,11 @@ ios/
 - [x] 沉浸欣赏、关于、帮助
 
 ### M5 收尾
-- [ ] 单元测试移植与补充
-- [ ] 性能与内存优化
-- [ ] 真机回归
-- [ ] GitHub Actions 自动打包 IPA
-- [ ] TestFlight
+- [x] 单元测试移植与补充
+- [x] 性能与内存优化
+- [ ] 真机回归（需 macOS/iPhone，清单见 `ios/REGRESSION.md`）
+- [ ] GitHub Actions 自动打包 IPA（待确认 workflow 方案）
+- [ ] TestFlight（需 Apple Developer 账号，步骤见 `ios/REGRESSION.md`）
 
 ## GitHub Actions 打包 IPA（待配置，需先说明并获允许）
 
