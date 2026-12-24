@@ -7,10 +7,10 @@ import {
   sendJson,
 } from '../../server/http.js';
 import { getSql } from '../../server/db.js';
-import { hashPassword, issueTokens, verifyPassword } from '../../server/auth.js';
+import { PASSWORD_MAX_LENGTH, hashPassword, issueTokens, verifyPassword } from '../../server/auth.js';
 import { readDeviceMeta, recordUserDevice } from '../../server/devices.js';
 import {
-  buildRateLimitKey,
+  buildRateLimitKeys,
   checkRateLimit,
   clearRateLimit,
   recordRateLimitFailure,
@@ -37,12 +37,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!username || !password) {
     return sendError(res, 400, '请输入用户名和密码');
   }
+  if (password.length > PASSWORD_MAX_LENGTH) {
+    return sendError(res, 400, `密码长度不能超过 ${PASSWORD_MAX_LENGTH} 位`);
+  }
 
-  const rateLimitKey = buildRateLimitKey(deviceMeta.ip, username);
-  const limitStatus = checkRateLimit(rateLimitKey);
-  if (limitStatus.blocked) {
-    res.setHeader('Retry-After', String(limitStatus.retryAfterSeconds));
-    return sendError(res, 429, `尝试次数过多，请在 ${limitStatus.retryAfterSeconds} 秒后重试`, 'TOO_MANY_ATTEMPTS');
+  const rateLimitKeys = buildRateLimitKeys(deviceMeta.ip, username);
+  const blocked = rateLimitKeys
+    .map((key) => checkRateLimit(key))
+    .find((status) => status.blocked);
+  if (blocked) {
+    res.setHeader('Retry-After', String(blocked.retryAfterSeconds));
+    return sendError(res, 429, `尝试次数过多，请在 ${blocked.retryAfterSeconds} 秒后重试`, 'TOO_MANY_ATTEMPTS');
   }
 
   try {
@@ -56,11 +61,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const user = rows[0] as { id: string; username: string; password_hash: string } | undefined;
     const passwordMatches = verifyPassword(password, user ? user.password_hash : getDummyPasswordHash());
     if (!user || !passwordMatches) {
-      recordRateLimitFailure(rateLimitKey);
+      rateLimitKeys.forEach((key) => recordRateLimitFailure(key));
       return sendError(res, 401, '用户名或密码错误', 'INVALID_CREDENTIALS');
     }
 
-    clearRateLimit(rateLimitKey);
+    rateLimitKeys.forEach((key) => clearRateLimit(key));
     const tokens = await issueTokens(sql, user.id, deviceMeta.deviceId);
     await recordUserDevice(sql, user.id, deviceMeta, true);
     return sendJson(res, 200, {

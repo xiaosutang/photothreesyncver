@@ -4,6 +4,7 @@ import {
   RATE_LIMIT_MAX_FAILURES,
   RATE_LIMIT_WINDOW_MS,
   buildRateLimitKey,
+  buildRateLimitKeys,
   checkRateLimit,
   clearRateLimit,
   recordRateLimitFailure,
@@ -45,5 +46,20 @@ describe('login/register rate limit', () => {
   it('normalizes keys by ip and lowercase username', () => {
     expect(buildRateLimitKey('10.0.0.1', ' Alice ')).toBe('10.0.0.1:alice');
     expect(buildRateLimitKey(null, 'Bob')).toBe('unknown:bob');
+  });
+
+  it('shares an IP-only bucket across usernames to prevent username switching bypass', () => {
+    const aliceKeys = buildRateLimitKeys('10.0.0.1', 'alice');
+    const bobKeys = buildRateLimitKeys('10.0.0.1', 'bob');
+    expect(aliceKeys).toContain('10.0.0.1:*');
+    expect(bobKeys).toContain('10.0.0.1:*');
+
+    const now = 3_000_000;
+    for (let i = 0; i < RATE_LIMIT_MAX_FAILURES; i += 1) {
+      aliceKeys.forEach((key) => recordRateLimitFailure(key, now));
+    }
+    expect(aliceKeys.some((key) => checkRateLimit(key, now).blocked)).toBe(true);
+    expect(bobKeys.some((key) => checkRateLimit(key, now).blocked)).toBe(true);
+    expect(buildRateLimitKeys('10.0.0.2', 'alice').some((key) => checkRateLimit(key, now).blocked)).toBe(false);
   });
 });

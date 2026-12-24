@@ -44,8 +44,13 @@ export const readDeviceMeta = (req: VercelRequest, body: Record<string, unknown>
   const rawDeviceName = typeof body.deviceName === 'string' ? body.deviceName.trim() : '';
   const ua = firstHeaderValue(req.headers?.['user-agent']);
   const forwarded = firstHeaderValue(req.headers?.['x-forwarded-for']);
-  const realIp = firstHeaderValue(req.headers?.['x-real-ip']);
-  const ip = (forwarded.split(',')[0] || realIp || '').trim().slice(0, 64) || null;
+  const realIp = firstHeaderValue(req.headers?.['x-real-ip']).trim();
+  const forwardedIp = forwarded
+    .split(',')
+    .map((value) => value.trim())
+    .filter(Boolean)
+    .pop() || '';
+  const ip = (realIp || forwardedIp).slice(0, 64) || null;
   return {
     deviceId,
     deviceName: rawDeviceName ? rawDeviceName.slice(0, 80) : null,
@@ -72,7 +77,7 @@ export const recordUserDevice = async (
       )
       values (
         ${userId}::uuid, ${meta.deviceId}, ${meta.deviceName}, ${meta.userAgent}, ${meta.ip},
-        now(), coalesce(${lastLoginAt}::timestamptz, now()), now(), ${isLogin ? 1 : 0}
+        now(), coalesce(${lastLoginAt}::timestamptz, now()), now(), ${Math.max(1, loginIncrement)}
       )
       on conflict (user_id, device_id) do update set
         device_name = coalesce(excluded.device_name, user_devices.device_name),

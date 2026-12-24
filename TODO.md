@@ -120,7 +120,7 @@
 - **回归测试点**：多账号 localStorage 下导出包含所有账号数据且不含敏感 key；清除范围与导出范围一致。
 
 #### BUG-05 WebDAV 代理安全边界不足
-- [ ] 待修复
+- [x] 已修复
 - **位置**：`api/proxy.ts:5-11`、`25-53`、`55-70`、`90-95`、`216-223`；`functions/api/proxy.ts`
 - **验证结果**：用 mock fetch 调用真实 `api/proxy.ts` handler：
   - `PROXY_ALLOWED_HOSTS` 为空时请求 `https://example.com/x` 放行并返回 `200`（开放代理），响应带 `Access-Control-Allow-Origin: *`；
@@ -136,7 +136,7 @@
 ### 中优先级
 
 #### BUG-06 登录接口未限制密码最大长度；限流键可绕过且为进程内状态
-- [ ] 待修复
+- [x] 已修复
 - **位置**：`api/auth/login.ts:33-34`、`41`；`api/auth/register.ts:38-40`；`server/auth.ts:6-7`；`server/rateLimit.ts:12`、`23-24`；`server/devices.ts:46-48`
 - **验证结果**：
   - mock DB/auth 调用真实 `login` handler，传入 200000 字符密码 → 返回 `401 INVALID_CREDENTIALS`，且 `verifyPassword` 收到长度 `200000` 的密码（不是 400 拒绝）；`register.ts` 有 `PASSWORD_MAX_LENGTH=128` 校验，`login.ts` 没有。
@@ -304,7 +304,7 @@
 - **回归测试点**：服务端 revision 变小后客户端能恢复同步。
 
 #### BUG-26 刷新令牌响应丢失会导致登出
-- [ ] 待修复
+- [x] 已修复
 - **位置**：`api/auth/refresh.ts:47-55`
 - **验证结果**：代码确认：先撤销旧会话再签发新令牌；若新令牌响应在网络中丢失，客户端只剩已撤销的 refreshToken，下次刷新 401 后清空登录态。
 - **影响**：弱网/刷新瞬间断网时用户被意外登出。
@@ -320,7 +320,7 @@
 - **回归测试点**：注册后首次进入设置页提示正常，仅消费一次。
 
 #### BUG-28 设备首次刷新记录 `login_count=0`
-- [ ] 待修复
+- [x] 已修复
 - **位置**：`server/devices.ts:75`
 - **验证结果**：代码确认：首次插入且 `isLogin=false` 时写入 `login_count=0`，而表默认值为 1。
 - **影响**：刷新先于登录记录时设备登录次数显示为 0。

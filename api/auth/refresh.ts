@@ -7,7 +7,7 @@ import {
   sendJson,
 } from '../../server/http.js';
 import { getSql } from '../../server/db.js';
-import { hashRefreshToken, issueTokens } from '../../server/auth.js';
+import { REFRESH_TOKEN_REUSE_GRACE_MS, hashRefreshToken, issueTokens } from '../../server/auth.js';
 import { readDeviceMeta, recordUserDevice } from '../../server/devices.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -40,18 +40,43 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       username: string;
     } | undefined;
 
-    if (!session || session.revoked_at || new Date(session.expires_at).getTime() <= Date.now()) {
+    if (!session || new Date(session.expires_at).getTime() <= Date.now()) {
       return sendError(res, 401, '登录已过期，请重新登录', 'INVALID_REFRESH_TOKEN');
     }
 
-    const revoked = await sql`
-      update sessions set revoked_at = now()
-      where id = ${session.session_id}::uuid and revoked_at is null
-      returning id
-    ` as Array<{ id: string }>;
-    if (revoked.length === 0) {
+    const now = Date.now();
+    const revokedAt = session.revoked_at ? new Date(session.revoked_at).getTime() : null;
+    const revokedWithinGrace = revokedAt !== null
+      && Number.isFinite(revokedAt)
+      && now - revokedAt <= REFRESH_TOKEN_REUSE_GRACE_MS;
+    if (revokedAt !== null && !revokedWithinGrace) {
       return sendError(res, 401, '登录已过期，请重新登录', 'INVALID_REFRESH_TOKEN');
     }
+
+    if (revokedAt === null) {
+      const revoked = await sql`
+        update sessions set revoked_at = now()
+        where id = ${session.session_id}::uuid and revoked_at is null
+        returning id
+      ` as Array<{ id: string }>;
+      if (revoked.length === 0) {
+        const latestRows = await sql`
+          select revoked_at from sessions
+          where id = ${session.session_id}::uuid
+          limit 1
+        `;
+        const latest = latestRows[0] as { revoked_at: string | null } | undefined;
+        const latestRevokedAt = latest?.revoked_at ? new Date(latest.revoked_at).getTime() : null;
+        if (
+          latestRevokedAt === null
+          || !Number.isFinite(latestRevokedAt)
+          || Date.now() - latestRevokedAt > REFRESH_TOKEN_REUSE_GRACE_MS
+        ) {
+          return sendError(res, 401, '登录已过期，请重新登录', 'INVALID_REFRESH_TOKEN');
+        }
+      }
+    }
+
     const tokens = await issueTokens(sql, session.user_id, deviceMeta.deviceId);
     await recordUserDevice(sql, session.user_id, deviceMeta, false);
     return sendJson(res, 200, {

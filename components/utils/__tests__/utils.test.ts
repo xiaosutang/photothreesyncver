@@ -10,7 +10,7 @@ import { getTrashRemainingDays, purgeExpiredTrash } from '../trash';
 import { getAccountSyncMetaKey, getAccountThemeStorageKeys, migrateLegacyAccountThemeKeys } from '../backup';
 import { parseDateInput } from '../date';
 import { buildPostPushSyncMeta, hasPendingLocalChange, resolveSyncBaseline, type SyncMeta } from '../cloud';
-import { isPrivateHost, matchesAllowedHost, validateProxyTarget } from '../../../functions/api/proxy';
+import { isPrivateHost, matchesAllowedHost, validateProxyTarget } from '../../../api/proxy';
 
 const formatLocal = (date: Date): string => {
     const year = date.getFullYear();
@@ -283,6 +283,9 @@ describe('proxy host guard', () => {
         expect(isPrivateHost('[::1]')).toBe(true);
         expect(isPrivateHost('fd00::1')).toBe(true);
         expect(isPrivateHost('fe80::1')).toBe(true);
+        expect(isPrivateHost('fec0::1')).toBe(true);
+        expect(isPrivateHost('ff02::1')).toBe(true);
+        expect(isPrivateHost('8.8.8.8')).toBe(false);
     });
 
     it('matches exact hosts and wildcard subdomains after normalization', () => {
@@ -309,6 +312,10 @@ describe('proxy host guard', () => {
         expect(validateProxyTarget(new URL('ftp://dav.jianguoyun.com/'), ['dav.jianguoyun.com'])).toEqual({
             status: 400,
             message: 'Only http and https targets are allowed.',
+        });
+        expect(validateProxyTarget(new URL('https://example.com/'), [])).toEqual({
+            status: 403,
+            message: 'Proxy allowlist is not configured.',
         });
     });
 });

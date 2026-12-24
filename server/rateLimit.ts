@@ -23,6 +23,12 @@ const pruneAttempts = (now: number): void => {
 export const buildRateLimitKey = (ip: string | null, username: string): string =>
   `${ip || 'unknown'}:${username.trim().toLowerCase()}`;
 
+export const buildRateLimitKeys = (ip: string | null, username: string): string[] => {
+  const ipBucket = `${ip || 'unknown'}:*`;
+  const userBucket = buildRateLimitKey(ip, username);
+  return userBucket === ipBucket ? [userBucket] : [userBucket, ipBucket];
+};
+
 export const checkRateLimit = (
   key: string,
   now = Date.now()
