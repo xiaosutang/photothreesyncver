@@ -31,7 +31,7 @@ targets:
         CFBundleDisplayName: 时光集
         CFBundleShortVersionString: "3.0.0"
         CFBundleVersion: "1"
-        API_BASE_URL: "https://photothreesyncver.vercel.app"
+        API_BASE_URL: "https://sgj.o3o3.dev"
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
