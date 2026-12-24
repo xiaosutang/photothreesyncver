@@ -35,6 +35,33 @@ describe('account sync metadata setup', () => {
     expect(JSON.parse(storage.getItem('gallery-a-bob-sync-meta') || '{}')).toEqual(existing);
   });
 
+  it('repairs an old baseRevision 0 / dirty false baseline when local data exists', async () => {
+    const storage = createMemoryStorage();
+    storage.setItem('gallery-a-bob-sync-meta', JSON.stringify({
+      userId: 'bob',
+      baseRevision: 0,
+      dirty: false,
+      lastSyncedAt: null,
+    }));
+    storage.setItem('gallery-a-bob-profile', JSON.stringify({
+      name: '小明',
+      signature: 'hi',
+      avatarUrl: '/a.png',
+      id: 'u1',
+    }));
+    vi.stubGlobal('window', { localStorage: storage });
+    vi.resetModules();
+    const accounts = await import('../accounts');
+
+    accounts.ensureAccountSyncMeta('bob');
+    expect(JSON.parse(storage.getItem('gallery-a-bob-sync-meta') || '{}')).toEqual({
+      userId: 'bob',
+      baseRevision: 0,
+      dirty: true,
+      lastSyncedAt: null,
+    });
+  });
+
   it('marks an account dirty when only local profile/settings data exists', async () => {
     const storage = createMemoryStorage();
     storage.setItem('gallery-a-bob-profile', JSON.stringify({

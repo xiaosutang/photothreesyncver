@@ -119,7 +119,7 @@ export const migrateLegacyAccountThemeKeys = (storage: Storage, userId: string):
   const modeKey = getAccountModeKey(safeUserId);
   const themeNameKey = getAccountThemeNameKey(safeUserId);
   const legacyRaw = storage.getItem(modeKey);
-  if (legacyRaw === null || storage.getItem(themeNameKey) !== null) return;
+  if (legacyRaw === null) return;
   let parsed: unknown;
   try {
     parsed = JSON.parse(legacyRaw);
@@ -127,7 +127,9 @@ export const migrateLegacyAccountThemeKeys = (storage: Storage, userId: string):
     return;
   }
   if (typeof parsed !== 'string' || parsed === 'light' || parsed === 'dark') return;
-  storage.setItem(themeNameKey, legacyRaw);
+  if (storage.getItem(themeNameKey) === null) {
+    storage.setItem(themeNameKey, legacyRaw);
+  }
   storage.removeItem(modeKey);
 };
 

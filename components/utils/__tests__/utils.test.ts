@@ -115,6 +115,12 @@ describe('account theme storage keys', () => {
         migrateLegacyAccountThemeKeys(storage, 'u2');
         expect(storage.getItem('gallery-a-u2-theme')).toBe(JSON.stringify('dark'));
         expect(storage.getItem('gallery-a-u2-theme-name')).toBeNull();
+
+        storage.setItem('gallery-a-u3-theme-name', JSON.stringify('默认'));
+        storage.setItem('gallery-a-u3-theme', JSON.stringify('薄荷'));
+        migrateLegacyAccountThemeKeys(storage, 'u3');
+        expect(storage.getItem('gallery-a-u3-theme-name')).toBe(JSON.stringify('默认'));
+        expect(storage.getItem('gallery-a-u3-theme')).toBeNull();
     });
 });
 

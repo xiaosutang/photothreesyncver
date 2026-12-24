@@ -631,8 +631,8 @@ export function useCloudSync(): CloudSyncApi {
               return;
             }
             setConflict({
-              serverRevision: st.revision,
-              serverUpdatedAt: st.updatedAt,
+              serverRevision: lib.revision,
+              serverUpdatedAt: lib.updatedAt,
               serverData: lib.data,
               localData: mergedLocalSnapshot,
               reason: 'check',

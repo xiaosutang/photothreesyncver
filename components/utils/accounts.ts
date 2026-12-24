@@ -40,6 +40,14 @@ export const ensureAccountSyncMeta = (userId: string): void => {
           && Number.isFinite(parsed.baseRevision)
           && typeof parsed.dirty === 'boolean'
         ) {
+          if (parsed.baseRevision === 0 && parsed.dirty === false && hasLocalDataForAccount(userId)) {
+            window.localStorage.setItem(metaKey, JSON.stringify({
+              userId,
+              baseRevision: 0,
+              dirty: true,
+              lastSyncedAt: typeof parsed.lastSyncedAt === 'string' ? parsed.lastSyncedAt : null,
+            }));
+          }
           return;
         }
       } catch {
