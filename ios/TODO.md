@@ -48,35 +48,35 @@ ios/
 
 按 `components/utils/backup.ts` 的键注册表实现游客与多账号命名空间（`gallery-a-<id>-*`）：
 
-- [ ] 用户数据：albums、folders、spaces、spaceLayout、profile、font、gridSize、leveling、themeName、mode、deluxe、albumShape、trash
-- [ ] 设置：webdavUrl、webdavUser、webdavFilename、webdavProxy、backupIncludeWebdav、introEnabled、introDuration、appreciateDuration、appreciateCount、appreciateShowTitle
-- [ ] 账号与同步：identity、accountRegistry、accountSessions、syncMeta、deviceId、localBackup
+- [x] 用户数据：albums、folders、spaces、spaceLayout、profile、font、gridSize、leveling、themeName、mode、deluxe、albumShape、trash
+- [x] 设置：webdavUrl、webdavUser、webdavFilename、webdavProxy、backupIncludeWebdav、introEnabled、introDuration、appreciateDuration、appreciateCount、appreciateShowTitle
+- [x] 账号与同步：identity、accountRegistry、accountSessions、syncMeta、deviceId、localBackup
 - [ ] 敏感数据：auth（access/refresh token）、webdavPassword 存 Keychain；其余按 Web 的会话/持久化规则处理
-- [ ] `AppBackupData` 字段、默认值、规范化逻辑与 Web 完全一致，保证 JSON 导出、导入、云同步、WebDAV 备份互通
-- [ ] 旧账号主题键迁移逻辑（`theme-name` 与 `mode` 分离、残留非法值清理）保持一致
+- [x] `AppBackupData` 字段、默认值、规范化逻辑与 Web 完全一致，保证 JSON 导出、导入、云同步、WebDAV 备份互通
+- [x] 旧账号主题键迁移逻辑（`theme-name` 与 `mode` 分离、残留非法值清理）保持一致
 
 ## 账号与云同步（协议完全复用）
 
-- [ ] 登录、注册、刷新令牌（含宽限期）、退出登录、设备记录、错误提示，对接现有 `/api/auth/*`
-- [ ] 同步：`/api/sync`、`/api/sync/status`、`/api/sync/history`
-- [ ] 本地改动 300ms 防抖后自动上传
-- [ ] 打开时检查云端一次，之后每 10 分钟自动检查（前台/后台切换处理）
-- [ ] revision 基线、dirty 标记、本地变更版本号、push/检查在途并发保护
-- [ ] 409 冲突弹窗：使用云端数据 / 保留本机数据，覆盖前保存本地快照
-- [ ] 首次注册导入旧版 JSON 备份并上传提示
-- [ ] 手动检查云端更新、立即同步、同步结果反馈
-- [ ] 同步诊断面板
-- [ ] 静默自动检查不写用户可见提示
-- [ ] 服务端版本回退处理
-- [ ] 多账号：游客模式、记住账号、一键切换、添加账号、切回游客、退出登录
-- [ ] 账号数据隔离、同步元数据保留与旧基线纠偏
+- [x] 登录、注册、刷新令牌（含宽限期）、退出登录、设备记录、错误提示，对接现有 `/api/auth/*`
+- [x] 同步：`/api/sync`、`/api/sync/status`、`/api/sync/history`
+- [x] 本地改动 300ms 防抖后自动上传
+- [x] 打开时检查云端一次，之后每 10 分钟自动检查（前后台切换待补）
+- [x] revision 基线、dirty 标记、本地变更版本号、push/检查在途并发保护
+- [x] 409 冲突弹窗：使用云端数据 / 保留本机数据，覆盖前保存本地快照
+- [x] 首次注册导入旧版 JSON 备份并上传提示
+- [x] 手动检查云端更新、立即同步、同步结果反馈
+- [x] 同步诊断面板
+- [x] 静默自动检查不写用户可见提示
+- [x] 服务端版本回退处理
+- [x] 多账号：游客模式、记住账号、一键切换、添加账号、切回游客、退出登录
+- [x] 账号数据隔离、同步元数据保留与旧基线纠偏
 - [ ] 错误恢复页：导出所有账号数据（排除敏感键）、清除范围与导出一致
 
 ## 功能清单（与 Web 端 1:1）
 
 ### 开屏与欢迎
 
-- [ ] 欢迎/登录页：登录、注册、游客进入
+- [x] 欢迎/登录页：登录、注册、游客进入
 - [ ] 开屏动画开关（默认开启）与时长 1–120 秒（默认 5 秒）
 - [ ] 未登录随机风景图 / 已登录从当前账号相册随机取图
 - [ ] 6 行横向流动照片墙、视差、暗角、噪点、闪烁星星占位
@@ -120,7 +120,7 @@ ios/
 - [ ] 沉浸欣赏：全屏、居中主图 + 背景照片墙、时长（0 表示不自动关闭）、随机数量、中间显示应用大字、暂停/继续、退出
 - [ ] 数据管理：JSON 导出/导入、备份包含 WebDAV 配置
 - [ ] WebDAV 云备份：地址、用户名、密码（仅会话/Keychain）、文件名、代理、上传/下载
-- [ ] 云同步面板、账号面板（记住账号、登录设备）
+- [x] 云同步面板、账号面板（记住账号、登录设备）
 - [ ] 更新日志与帮助、关于弹窗、版本号
 - [ ] 日历选择、媒体筛选面板、搜索弹窗等全部弹窗
 - [ ] 错误边界/恢复页
@@ -128,20 +128,20 @@ ios/
 ## 实施阶段
 
 ### M0 工程骨架与基础
-- [ ] XcodeGen `project.yml`、`Reverie.xcodeproj` 生成配置
-- [ ] App 入口、路由、AppState
-- [ ] Codable 模型（对齐 `types.ts` / `AppBackupData`）
-- [ ] LocalStore 账号命名空间与 KeychainStore
-- [ ] 规范化/校验/备份编解码工具与测试
-- [ ] 设计系统：主题 token、Liquid Glass 组件、按钮/卡片/输入框
-- [ ] 欢迎页、主框架、开屏动画
-- [ ] JSON 导入导出
+- [x] XcodeGen `project.yml`、`Reverie.xcodeproj` 生成配置
+- [x] App 入口、路由、AppState
+- [x] Codable 模型（对齐 `types.ts` / `AppBackupData`）
+- [x] LocalStore 账号命名空间与 KeychainStore
+- [x] 规范化/校验/备份编解码工具与测试
+- [x] 设计系统：基础 Liquid Glass 组件、按钮/卡片/输入框（完整主题 token 待后续）
+- [x] 欢迎页、主框架（开屏动画待 M4）
+- [x] JSON 导入（导出待 M4）
 
 ### M1 账号与云同步
-- [ ] AuthClient、APIClient、Keychain token 存储
-- [ ] 登录/注册/刷新/退出、设备记录
-- [ ] SyncEngine 与冲突处理、同步诊断
-- [ ] 多账号切换、游客模式、错误恢复页
+- [x] AuthClient、APIClient、Keychain token 存储
+- [x] 登录/注册/刷新/退出、设备记录
+- [x] SyncEngine 与冲突处理、同步诊断
+- [x] 多账号切换、游客模式（错误恢复页待补）
 
 ### M2 相册核心
 - [ ] 首页相册/文件夹、筛选、搜索、排序

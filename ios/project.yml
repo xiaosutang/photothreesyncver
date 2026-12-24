@@ -1,0 +1,67 @@
+name: Reverie
+options:
+  bundleIdPrefix: com.reverie
+  deploymentTarget:
+    iOS: "26.0"
+  xcodeVersion: "26.0"
+  createIntermediateGroups: true
+  developmentLanguage: zh-Hans
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "3.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Automatic
+    GENERATE_INFOPLIST_FILE: NO
+
+targets:
+  Reverie:
+    type: application
+    platform: iOS
+    sources:
+      - path: Reverie
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.reverie.app
+        INFOPLIST_FILE: Reverie/Info.plist
+    info:
+      path: Reverie/Info.plist
+      properties:
+        CFBundleDisplayName: 时光集
+        CFBundleShortVersionString: "3.0.0"
+        CFBundleVersion: "1"
+        API_BASE_URL: "https://photothreesyncver.vercel.app"
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: false
+
+  ReverieTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: ReverieTests
+    dependencies:
+      - target: Reverie
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.reverie.app.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Reverie.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Reverie"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+
+schemes:
+  Reverie:
+    build:
+      targets:
+        Reverie: all
+        ReverieTests: [test]
+    test:
+      targets:
+        - ReverieTests
