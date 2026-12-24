@@ -89,4 +89,17 @@ struct KeychainStore: Sendable {
     func session(for userId: String) -> AuthState? {
         loadSessions()[userId]
     }
+
+    func loadWebDAVPassword() -> String {
+        guard let data = data(for: "gallery-webdav-password") else { return "" }
+        return String(data: data, encoding: .utf8) ?? ""
+    }
+
+    func saveWebDAVPassword(_ password: String) {
+        if password.isEmpty {
+            setData(nil, for: "gallery-webdav-password")
+        } else {
+            setData(password.data(using: .utf8), for: "gallery-webdav-password")
+        }
+    }
 }

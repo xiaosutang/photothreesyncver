@@ -93,6 +93,10 @@ final class SyncEngine {
                 }
             }
         }
+        startAutoCheckTimer()
+    }
+
+    private func startAutoCheckTimer() {
         autoCheckTask?.cancel()
         autoCheckTask = Task { [weak self] in
             while !Task.isCancelled {
@@ -102,6 +106,28 @@ final class SyncEngine {
                 await self.checkCloud(silent: true, applyRemote: false)
             }
         }
+    }
+
+    func handleForeground() {
+        if !initialCheckStarted {
+            start()
+            return
+        }
+        resumeAutoCheck()
+        guard auth != nil, conflict == nil, !busy else { return }
+        Task { [weak self] in
+            await self?.checkCloud(silent: true, applyRemote: false)
+        }
+    }
+
+    func pauseAutoCheck() {
+        autoCheckTask?.cancel()
+        autoCheckTask = nil
+    }
+
+    func resumeAutoCheck() {
+        guard initialCheckStarted, autoCheckTask == nil else { return }
+        startAutoCheckTimer()
     }
 
     private func updateAuth(_ next: AuthState?) {

@@ -16,6 +16,7 @@ final class AppState {
     let api: APIClient
     let accountManager: AccountManager
     let sync: SyncEngine
+    let library: LibraryStore
 
     var identity: StoredIdentity
     var dataVersion = 0
@@ -25,23 +26,42 @@ final class AppState {
         let store = LocalStore()
         let keychain = KeychainStore()
         let api = APIClient()
+        let accountManager = AccountManager(store: store, keychain: keychain, authClient: AuthClient(api: api))
+        let sync = SyncEngine(store: store, keychain: keychain, api: api, authClient: AuthClient(api: api))
+        let identity = BackupCodec.resolveInitialIdentity(store: store, keychain: keychain)
+        let library = LibraryStore(store: store, keychain: keychain, sync: sync)
+
         self.store = store
         self.keychain = keychain
         self.api = api
-        self.accountManager = AccountManager(store: store, keychain: keychain, authClient: AuthClient(api: api))
-        self.sync = SyncEngine(store: store, keychain: keychain, api: api, authClient: AuthClient(api: api))
-        self.identity = BackupCodec.resolveInitialIdentity(store: store, keychain: keychain)
+        self.accountManager = accountManager
+        self.sync = sync
+        self.identity = identity
+        self.library = library
+
         self.sync.onDataApplied = { [weak self] in
+            self?.library.reloadFromStore()
             self?.dataVersion += 1
         }
     }
 
     func start() {
         sync.start()
+        Task { [weak self] in
+            guard let self else { return }
+            while !self.sync.initialCheckDone {
+                try? await Task.sleep(for: .milliseconds(100))
+                if Task.isCancelled { return }
+            }
+            guard self.identity.onboarded else { return }
+            self.library.purgeExpiredTrash()
+            self.library.performDailyLoginIfNeeded()
+        }
     }
 
     private func refreshAfterIdentityChange() {
         identity = store.readIdentity()
+        library.reloadFromStore()
         sync.resetForIdentityChange()
         dataVersion += 1
     }
@@ -72,6 +92,7 @@ final class AppState {
             refreshAfterIdentityChange()
         } else {
             identity = store.readIdentity()
+            library.reloadFromStore()
         }
     }
 
@@ -91,6 +112,7 @@ final class AppState {
             refreshAfterIdentityChange()
         } else {
             identity = store.readIdentity()
+            library.reloadFromStore()
         }
     }
 
@@ -100,6 +122,7 @@ final class AppState {
             refreshAfterIdentityChange()
         } else {
             identity = store.readIdentity()
+            library.reloadFromStore()
         }
     }
 
@@ -109,13 +132,23 @@ final class AppState {
     }
 
     func reloadLocalData() {
+        library.reloadFromStore()
         dataVersion += 1
         sync.noteLocalChange()
     }
 
     func reloadAfterLocalReset() {
         identity = BackupCodec.resolveInitialIdentity(store: store, keychain: keychain)
+        library.reloadFromStore()
         sync.resetForIdentityChange()
         dataVersion += 1
+    }
+
+    func sceneBecameActive() {
+        sync.handleForeground()
+    }
+
+    func sceneBecameInactive() {
+        sync.pauseAutoCheck()
     }
 }

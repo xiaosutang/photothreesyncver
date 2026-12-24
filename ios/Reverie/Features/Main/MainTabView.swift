@@ -2,22 +2,40 @@ import SwiftUI
 
 struct MainTabView: View {
     @Environment(AppState.self) private var app
+    @State private var showQuickAdd = false
 
     var body: some View {
         @Bindable var app = app
-        TabView(selection: $app.selectedTab) {
-            Tab("相册", systemImage: "photo.on.rectangle", value: AppTab.albums) {
-                PlaceholderPage(title: "相册", subtitle: "相册与文件夹功能将在后续阶段迁移")
+        ZStack(alignment: .bottom) {
+            TabView(selection: $app.selectedTab) {
+                Tab("相册", systemImage: "photo.on.rectangle", value: AppTab.albums) {
+                    AlbumsView()
+                }
+                Tab("时间线", systemImage: "clock.arrow.circlepath", value: AppTab.timeline) {
+                    TimelineView()
+                }
+                Tab("统计", systemImage: "chart.bar", value: AppTab.statistics) {
+                    StatisticsView()
+                }
+                Tab("我的", systemImage: "person.crop.circle", value: AppTab.profile) {
+                    ProfileHomeView()
+                }
             }
-            Tab("时间线", systemImage: "clock.arrow.circlepath", value: AppTab.timeline) {
-                PlaceholderPage(title: "时间线", subtitle: "时间线功能将在后续阶段迁移")
+
+            Button {
+                showQuickAdd = true
+            } label: {
+                Image(systemName: "plus")
+                    .font(.title2.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 52, height: 52)
+                    .glassEffect(.regular.tint(app.library.palette.primary), in: Circle())
             }
-            Tab("统计", systemImage: "chart.bar", value: AppTab.statistics) {
-                PlaceholderPage(title: "统计", subtitle: "统计与签到功能将在后续阶段迁移")
-            }
-            Tab("我的", systemImage: "person.crop.circle", value: AppTab.profile) {
-                ProfileHomeView()
-            }
+            .padding(.bottom, 72)
+            .accessibilityLabel("添加新媒体")
+        }
+        .sheet(isPresented: $showQuickAdd) {
+            AddImageView(fixedAlbumId: nil)
         }
     }
 }

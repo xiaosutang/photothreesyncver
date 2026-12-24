@@ -1,5 +1,13 @@
 import SwiftUI
 
+struct ScreenBackgroundModifier: ViewModifier {
+    @Environment(\.reveriePalette) private var palette
+
+    func body(content: Content) -> some View {
+        content.background(palette.background.ignoresSafeArea())
+    }
+}
+
 struct GlassCardModifier: ViewModifier {
     var cornerRadius: CGFloat = 24
 
@@ -16,19 +24,21 @@ extension View {
     }
 
     func screenBackground() -> some View {
-        background(Color(.systemGroupedBackground).ignoresSafeArea())
+        modifier(ScreenBackgroundModifier())
     }
 }
 
 struct GlassPrimaryButtonStyle: ButtonStyle {
+    @Environment(\.reveriePalette) private var palette
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.headline)
-            .foregroundStyle(.primary)
+            .foregroundStyle(.white)
             .padding(.vertical, 12)
             .padding(.horizontal, 20)
             .frame(maxWidth: .infinity)
-            .glassEffect(.regular.tint(.accentColor), in: Capsule())
+            .glassEffect(.regular.tint(palette.primary), in: Capsule())
             .opacity(configuration.isPressed ? 0.75 : 1)
     }
 }

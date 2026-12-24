@@ -45,8 +45,10 @@ struct CloudSyncPanelView: View {
             Text("可选：选择之前导出的 JSON 备份文件，将导入本机并上传到云端。")
         }
         .task {
-            if AccountManager.consumePostRegister() {
-                showPostRegisterPrompt = true
+            await MainActor.run {
+                if AccountManager.consumePostRegister() {
+                    showPostRegisterPrompt = true
+                }
             }
         }
     }
