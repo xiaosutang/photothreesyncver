@@ -26,3 +26,9 @@
 - 只有设备本地/敏感数据（如 WebDAV 密码、登录令牌、同步元数据、设备 ID）可以加入 `NON_SYNC_STORAGE_KEYS`，并写明原因。
 - 新增 `useLocalStorage` / `useSessionStorage` 键后必须同步更新备份注册表，并运行 `npm test`；`components/utils/__tests__/backup.test.ts` 会拦截未注册的键。
 - 不要在组件里重复手写备份字段列表，统一使用 `buildBackupSnapshot`、`parseBackupPayload`、`applyBackupSnapshot`。
+
+## iOS 版本约定（重要）
+
+- iOS 端是现有 Web 端的原生重写，**目的只是适配 iOS**（SwiftUI + iOS 26 原生 Liquid Glass UI）。
+- **功能和使用方式必须与 Web 端完全一致，一项不少、一模一样**：数据模型、页面功能、交互流程、云同步、账号体系、备份、WebDAV、主题、开屏、沉浸欣赏、统计签到等全部保持一致。
+- 不要擅自“抖机灵”：不得自行增删功能、简化流程、改变既有设计或提出偏离原需求的替代方案。不确定或没理解用户意思时先问清楚，不要脑补。
