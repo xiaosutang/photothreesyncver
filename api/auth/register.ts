@@ -19,8 +19,11 @@ import { readDeviceMeta, recordUserDevice } from '../../server/devices.js';
 import {
   buildRateLimitKeys,
   checkRateLimit,
+  checkRateLimitShared,
   clearRateLimit,
+  clearRateLimitShared,
   recordRateLimitFailure,
+  recordRateLimitFailureShared,
 } from '../../server/rateLimit.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -40,16 +43,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   const rateLimitKeys = buildRateLimitKeys(deviceMeta.ip, username);
-  const blocked = rateLimitKeys
-    .map((key) => checkRateLimit(key))
-    .find((status) => status.blocked);
-  if (blocked) {
-    res.setHeader('Retry-After', String(blocked.retryAfterSeconds));
-    return sendError(res, 429, `尝试次数过多，请在 ${blocked.retryAfterSeconds} 秒后重试`, 'TOO_MANY_ATTEMPTS');
-  }
 
   try {
     const sql = getSql();
+    const sharedStatus = await checkRateLimitShared(sql, rateLimitKeys);
+    const localBlocked = rateLimitKeys
+      .map((key) => checkRateLimit(key))
+      .find((status) => status.blocked);
+    const blocked = sharedStatus.blocked
+      ? sharedStatus
+      : localBlocked;
+    if (blocked) {
+      res.setHeader('Retry-After', String(blocked.retryAfterSeconds));
+      return sendError(res, 429, `尝试次数过多，请在 ${blocked.retryAfterSeconds} 秒后重试`, 'TOO_MANY_ATTEMPTS');
+    }
+
     const passwordHash = hashPassword(password);
     const rows = await sql`
       with new_user as (
@@ -67,6 +75,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!user) throw new Error('Failed to create user');
 
     clearRateLimit(rateLimitKeys[0]);
+    await clearRateLimitShared(sql, rateLimitKeys);
     const tokens = await issueTokens(sql, user.id, deviceMeta.deviceId);
     await recordUserDevice(sql, user.id, deviceMeta, true);
     return sendJson(res, 201, {
@@ -76,6 +85,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   } catch (error) {
     if (isUniqueViolation(error)) {
       rateLimitKeys.forEach((key) => recordRateLimitFailure(key));
+      const sql = getSql();
+      await recordRateLimitFailureShared(sql, rateLimitKeys);
       return sendError(res, 409, '用户名已被注册', 'USERNAME_TAKEN');
     }
     console.error('register failed', error);

@@ -58,3 +58,10 @@ create table if not exists user_devices (
 
 create index if not exists user_devices_user_last_seen_idx
   on user_devices(user_id, last_seen_at desc);
+
+create table if not exists auth_rate_limits (
+  rate_key text primary key,
+  failures integer not null default 0,
+  first_failure_at timestamptz not null default now(),
+  blocked_until timestamptz
+);

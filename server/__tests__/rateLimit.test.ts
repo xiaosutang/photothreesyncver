@@ -6,8 +6,11 @@ import {
   buildRateLimitKey,
   buildRateLimitKeys,
   checkRateLimit,
+  checkRateLimitShared,
   clearRateLimit,
+  clearRateLimitShared,
   recordRateLimitFailure,
+  recordRateLimitFailureShared,
   resetRateLimitsForTests,
 } from '../rateLimit';
 
@@ -61,5 +64,32 @@ describe('login/register rate limit', () => {
     expect(aliceKeys.some((key) => checkRateLimit(key, now).blocked)).toBe(true);
     expect(bobKeys.some((key) => checkRateLimit(key, now).blocked)).toBe(true);
     expect(buildRateLimitKeys('10.0.0.2', 'alice').some((key) => checkRateLimit(key, now).blocked)).toBe(false);
+  });
+
+  it('supports a shared database-backed limiter with the same blocked semantics', async () => {
+    const calls: string[] = [];
+    const now = 4_000_000;
+    const sql = (async (strings: TemplateStringsArray) => {
+      const text = strings.join(' ');
+      calls.push(text);
+      if (text.includes('create table')) return [];
+      if (text.includes('select failures')) {
+        return [{
+          failures: 10,
+          first_failure_at: new Date(now - 1000).toISOString(),
+          blocked_until: new Date(now + 30_000).toISOString(),
+        }];
+      }
+      return [];
+    }) as any;
+
+    const status = await checkRateLimitShared(sql, ['10.0.0.1:*'], now);
+    expect(status.blocked).toBe(true);
+    expect(status.retryAfterSeconds).toBe(30);
+
+    await recordRateLimitFailureShared(sql, ['10.0.0.1:*']);
+    await clearRateLimitShared(sql, ['10.0.0.1:*']);
+    expect(calls.some((call) => call.includes('insert into auth_rate_limits'))).toBe(true);
+    expect(calls.some((call) => call.includes('delete from auth_rate_limits'))).toBe(true);
   });
 });

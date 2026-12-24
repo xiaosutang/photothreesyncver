@@ -12,8 +12,11 @@ import { readDeviceMeta, recordUserDevice } from '../../server/devices.js';
 import {
   buildRateLimitKeys,
   checkRateLimit,
+  checkRateLimitShared,
   clearRateLimit,
+  clearRateLimitShared,
   recordRateLimitFailure,
+  recordRateLimitFailureShared,
 } from '../../server/rateLimit.js';
 
 let dummyPasswordHash: string | null = null;
@@ -42,16 +45,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   const rateLimitKeys = buildRateLimitKeys(deviceMeta.ip, username);
-  const blocked = rateLimitKeys
-    .map((key) => checkRateLimit(key))
-    .find((status) => status.blocked);
-  if (blocked) {
-    res.setHeader('Retry-After', String(blocked.retryAfterSeconds));
-    return sendError(res, 429, `尝试次数过多，请在 ${blocked.retryAfterSeconds} 秒后重试`, 'TOO_MANY_ATTEMPTS');
-  }
 
   try {
     const sql = getSql();
+    const sharedStatus = await checkRateLimitShared(sql, rateLimitKeys);
+    const localBlocked = rateLimitKeys
+      .map((key) => checkRateLimit(key))
+      .find((status) => status.blocked);
+    const blocked = sharedStatus.blocked
+      ? sharedStatus
+      : localBlocked;
+    if (blocked) {
+      res.setHeader('Retry-After', String(blocked.retryAfterSeconds));
+      return sendError(res, 429, `尝试次数过多，请在 ${blocked.retryAfterSeconds} 秒后重试`, 'TOO_MANY_ATTEMPTS');
+    }
+
     const rows = await sql`
       select id, username, password_hash
       from users
@@ -62,10 +70,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const passwordMatches = verifyPassword(password, user ? user.password_hash : getDummyPasswordHash());
     if (!user || !passwordMatches) {
       rateLimitKeys.forEach((key) => recordRateLimitFailure(key));
+      await recordRateLimitFailureShared(sql, rateLimitKeys);
       return sendError(res, 401, '用户名或密码错误', 'INVALID_CREDENTIALS');
     }
 
     rateLimitKeys.forEach((key) => clearRateLimit(key));
+    await clearRateLimitShared(sql, rateLimitKeys);
     const tokens = await issueTokens(sql, user.id, deviceMeta.deviceId);
     await recordUserDevice(sql, user.id, deviceMeta, true);
     return sendJson(res, 200, {
