@@ -140,11 +140,15 @@ const readLibraryImageUrls = (requireAccount: boolean): string[] => {
 
   const candidateKeys = new Set<string>();
   if (isAccount) {
-    if (auth?.user?.id) candidateKeys.add(accountAlbumsKey(auth.user.id));
-    if (identity.kind === 'account' && identity.userId) candidateKeys.add(accountAlbumsKey(identity.userId));
+    if (identity.kind === 'account' && identity.userId) {
+      candidateKeys.add(accountAlbumsKey(identity.userId));
+    } else if (auth?.user?.id) {
+      candidateKeys.add(accountAlbumsKey(auth.user.id));
+    }
+  } else {
+    candidateKeys.add(STORAGE_KEYS.albums);
+    candidateKeys.add('gallery-data');
   }
-  candidateKeys.add(STORAGE_KEYS.albums);
-  candidateKeys.add('gallery-data');
 
   for (const key of candidateKeys) {
     const urls = collectImageUrls(window.localStorage.getItem(key));

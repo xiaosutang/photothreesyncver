@@ -80,6 +80,7 @@ const App: React.FC = () => {
     // Toast state
     const [toastMessage, setToastMessage] = useState('');
     const [showToast, setShowToast] = useState(false);
+    const toastTimerRef = useRef<number | null>(null);
 
     // Viewing image from search results
     const [searchedImage, setSearchedImage] = useState<Image | null>(null);
@@ -151,6 +152,13 @@ const App: React.FC = () => {
     const triggerToast = useCallback((msg: string) => {
         setToastMessage(msg);
         setShowToast(true);
+        if (toastTimerRef.current !== null) {
+            window.clearTimeout(toastTimerRef.current);
+        }
+        toastTimerRef.current = window.setTimeout(() => {
+            toastTimerRef.current = null;
+            setShowToast(false);
+        }, 3000);
     }, []);
 
     const addXp = useCallback((amount: number, reason: string) => {
@@ -270,13 +278,13 @@ const App: React.FC = () => {
         }
     }, [isDeluxe]);
 
-    // Toast timer
-    useEffect(() => {
-        if (showToast) {
-            const timer = setTimeout(() => setShowToast(false), 3000);
-            return () => clearTimeout(timer);
+    // Toast timer cleanup
+    useEffect(() => () => {
+        if (toastTimerRef.current !== null) {
+            window.clearTimeout(toastTimerRef.current);
+            toastTimerRef.current = null;
         }
-    }, [showToast]);
+    }, []);
 
     useEffect(() => {
         const handleStorageError = (event: Event) => {

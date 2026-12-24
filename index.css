@@ -11,6 +11,13 @@
 }
 
 :root {
+  --primary: #3f57c9;
+  --background: #f6f7f9;
+  --background-alt: #eef0f3;
+  --card: #ffffff;
+  --text-primary: #111318;
+  --text-secondary: #6b7280;
+  --border: #e4e6eb;
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
   --font-display: "Reverie Display", "Bodoni 72", "Didot", "Playfair Display", "Iowan Old Style", "Songti SC", "Noto Serif SC", "STSong", "SimSun", Georgia, serif;
   --font-serif: "Iowan Old Style", "Palatino Linotype", "Songti SC", Georgia, serif;
@@ -23,6 +30,16 @@
   --shadow-float: 0 18px 40px -20px rgba(15, 23, 42, 0.32);
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.dark {
+  --primary: #5b74e0;
+  --background: #0b0c0f;
+  --background-alt: #16181d;
+  --card: #121419;
+  --text-primary: #f4f5f7;
+  --text-secondary: #9aa0aa;
+  --border: #24272f;
 }
 
 * {

@@ -93,8 +93,9 @@ const ImageViewer: React.FC<ImageViewerProps> = ({ image, albumName, onClose, on
         }
     }, [image]);
 
-    const updateBaseScale = useCallback((width: number, height: number) => {
-        const bs = calculateFitScale(stateRef.current.rotation, width, height);
+    const updateBaseScale = useCallback((width: number, height: number, rotationOverride?: number) => {
+        const rotationValue = rotationOverride ?? stateRef.current.rotation;
+        const bs = calculateFitScale(rotationValue, width, height);
         baseScaleRef.current = bs;
         setScale(bs);
     }, [calculateFitScale]);
@@ -159,9 +160,9 @@ const ImageViewer: React.FC<ImageViewerProps> = ({ image, albumName, onClose, on
         setTranslate({ x: 0, y: 0 }); 
 
         if (imgRef.current) {
-            updateBaseScale(imgRef.current.naturalWidth, imgRef.current.naturalHeight);
+            updateBaseScale(imgRef.current.naturalWidth, imgRef.current.naturalHeight, newRotation);
         } else if (videoRef.current) {
-            updateBaseScale(videoRef.current.videoWidth, videoRef.current.videoHeight);
+            updateBaseScale(videoRef.current.videoWidth, videoRef.current.videoHeight, newRotation);
         } else {
              setScale(1);
         }
@@ -376,7 +377,7 @@ const ImageViewer: React.FC<ImageViewerProps> = ({ image, albumName, onClose, on
                 </div>
             </div>
 
-            {stateRef.current.scale <= baseScaleRef.current * 1.1 && (
+            {scale <= baseScaleRef.current * 1.1 && (
                 <>
                     {hasPrev && (
                         <button
