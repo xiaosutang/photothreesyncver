@@ -112,4 +112,10 @@ final class AppState {
         dataVersion += 1
         sync.noteLocalChange()
     }
+
+    func reloadAfterLocalReset() {
+        identity = BackupCodec.resolveInitialIdentity(store: store, keychain: keychain)
+        sync.resetForIdentityChange()
+        dataVersion += 1
+    }
 }

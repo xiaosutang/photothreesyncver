@@ -7,6 +7,7 @@ struct SettingsView: View {
                 NavigationLink("账号") { AccountPanelView() }
                 NavigationLink("云同步") { CloudSyncPanelView() }
                 NavigationLink("同步诊断") { SyncDiagnosticsView() }
+                NavigationLink("数据恢复") { DataRecoveryView() }
             }
 
             Section("关于") {
