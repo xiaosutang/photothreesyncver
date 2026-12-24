@@ -128,6 +128,14 @@ describe('global backup registry', () => {
     expect(invalid.ok).toBe(false);
   });
 
+  it('rejects backups with partially invalid albums or folders', () => {
+    const validAlbum = { name: 'ok', images: [] };
+    expect(parseBackupPayload({ albums: [validAlbum, null] }).ok).toBe(false);
+    expect(parseBackupPayload({ albums: [validAlbum], folders: [null] }).ok).toBe(false);
+    expect(parseBackupPayload({ albums: [validAlbum], folders: [{ name: 'f' }] }).ok).toBe(true);
+    expect(parseBackupPayload([validAlbum, 'bad']).ok).toBe(false);
+  });
+
   it('applies a snapshot atomically and rolls back when storage fails', () => {
     const storage = createMemoryStorage();
     storage.setItem(STORAGE_KEYS.themeName, JSON.stringify('默认'));

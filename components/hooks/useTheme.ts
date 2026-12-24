@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useLocalStorage } from './useLocalStorage';
 import { Theme, ThemeMode, AlbumShape } from '../../types';
-import { STORAGE_KEYS } from '../utils/backup';
+import { STORAGE_KEYS, getPreferredThemeMode } from '../utils/backup';
 
 const LIGHT_SURFACE: Theme['light'] = {
     '--background': '#f6f7f9',
@@ -42,14 +42,9 @@ const themes: Theme[] = [
     theme('绯红', '#a83f3f', '#c25a5a'),
 ];
 
-const getInitialMode = (): ThemeMode => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return 'light';
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-};
-
 export function useTheme() {
     const [themeName, setThemeName] = useLocalStorage<string>(STORAGE_KEYS.themeName, '默认');
-    const [mode, setMode] = useLocalStorage<ThemeMode>(STORAGE_KEYS.mode, getInitialMode());
+    const [mode, setMode] = useLocalStorage<ThemeMode>(STORAGE_KEYS.mode, getPreferredThemeMode());
     const [isDeluxe, setIsDeluxe] = useLocalStorage<boolean>(STORAGE_KEYS.deluxe, false);
     const [albumShape, setAlbumShape] = useLocalStorage<AlbumShape>(STORAGE_KEYS.albumShape, 'standard');
 

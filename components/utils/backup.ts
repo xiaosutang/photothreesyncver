@@ -23,6 +23,11 @@ import { DEFAULT_SPACES, mergeDefaultSpaces } from './spaces';
 
 export const BACKUP_VERSION = 2;
 
+export const getPreferredThemeMode = (): ThemeMode => {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return 'light';
+  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+};
+
 const BASE_STORAGE_KEYS = {
   albums: 'gallery-data',
   folders: 'gallery-folders',
@@ -335,7 +340,7 @@ export const BACKUP_FIELDS: BackupFieldDefinition[] = [
     (raw, current) => normalizeLeveling(raw, isRecord(current) ? current as LevelingData : DEFAULT_LEVELING)
   ),
   jsonField<string>('themeName', STORAGE_KEYS.themeName, '默认', (raw, current) => normalizeText(raw, current, '默认')),
-  jsonField<ThemeMode>('mode', STORAGE_KEYS.mode, 'light', normalizeMode),
+  jsonField<ThemeMode>('mode', STORAGE_KEYS.mode, getPreferredThemeMode(), normalizeMode),
   jsonField<boolean>('isDeluxe', STORAGE_KEYS.deluxe, false, (raw, current) => normalizeBoolean(raw, current, false)),
   jsonField<AlbumShape>('albumShape', STORAGE_KEYS.albumShape, 'standard', normalizeAlbumShape),
   jsonField<'float' | 'grid'>('spaceLayout', STORAGE_KEYS.spaceLayout, 'float', normalizeSpaceLayout),
@@ -427,7 +432,7 @@ export const parseBackupPayload = (input: unknown): BackupParseResult => {
   try {
     if (Array.isArray(input)) {
       const albums = normalizeAlbums(input);
-      if (input.length > 0 && albums.length === 0) return { ok: false, error: 'No valid albums' };
+      if (albums.length < input.length) return { ok: false, error: 'Some albums are invalid' };
       if (albums.reduce((total, album) => total + album.images.length, 0) < countRawImages(input)) {
         return { ok: false, error: 'Some media entries are invalid' };
       }
@@ -439,7 +444,7 @@ export const parseBackupPayload = (input: unknown): BackupParseResult => {
     }
 
     const albums = normalizeAlbums(input.albums);
-    if (input.albums.length > 0 && albums.length === 0) return { ok: false, error: 'No valid albums' };
+    if (albums.length < input.albums.length) return { ok: false, error: 'Some albums are invalid' };
     if (albums.reduce((total, album) => total + album.images.length, 0) < countRawImages(input.albums)) {
       return { ok: false, error: 'Some media entries are invalid' };
     }
@@ -448,7 +453,11 @@ export const parseBackupPayload = (input: unknown): BackupParseResult => {
     const record = input as Record<string, unknown>;
 
     if (Array.isArray(record.folders)) {
-      data.folders = normalizeFolders(record.folders);
+      const normalized = normalizeFolders(record.folders);
+      if (normalized.length < record.folders.length) {
+        return { ok: false, error: 'Some folders are invalid' };
+      }
+      data.folders = normalized;
     }
     if (Array.isArray(record.spaces)) {
       const normalized = normalizeSpaces(record.spaces);

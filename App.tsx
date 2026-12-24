@@ -22,7 +22,7 @@ import SpaceModal from './components/modals/SpaceModal';
 import ConfirmDeleteModal from './components/modals/ConfirmDeleteModal';
 import { defaultMediaFilter, getSelectedTags, MediaFilterState } from './components/utils/mediaFilter';
 import { getMediaTypeFromUrl, normalizeMediaItem, resolveMediaType } from './components/utils/media';
-import { normalizeAlbums, normalizeFolders, normalizeLeveling, normalizeSpaces, normalizeTrash } from './components/utils/dataValidation';
+import { isRecord, normalizeAlbums, normalizeFolders, normalizeLeveling, normalizeSpaces, normalizeTrash } from './components/utils/dataValidation';
 import { DEFAULT_SPACES, mergeDefaultSpaces } from './components/utils/spaces';
 import { createTrashId, purgeExpiredTrash } from './components/utils/trash';
 import { getTodayLocalKey } from './components/utils/date';
@@ -91,18 +91,19 @@ const App: React.FC = () => {
         setAlbums(prev => {
             const rawAlbums = prev as unknown;
             if (!Array.isArray(rawAlbums)) return prev;
-            const normalized = normalizeAlbums(rawAlbums);
-            if (normalized.length < rawAlbums.length) return prev;
-            const rawImageCount = rawAlbums.reduce<number>((total, album) => total + (Array.isArray((album as Album)?.images) ? (album as Album).images.length : 0), 0);
+            const validRawAlbums = rawAlbums.filter(isRecord) as Album[];
+            const normalized = normalizeAlbums(validRawAlbums);
+            const rawImageCount = validRawAlbums.reduce<number>((total, album) => total + (Array.isArray(album?.images) ? album.images.length : 0), 0);
             const normalizedImageCount = normalized.reduce((total, album) => total + album.images.length, 0);
-            if (normalized.length < rawAlbums.length || normalizedImageCount < rawImageCount) return prev;
+            if (normalized.length < validRawAlbums.length || normalizedImageCount < rawImageCount) return prev;
             return JSON.stringify(normalized) === JSON.stringify(prev) ? prev : normalized;
         });
         setFolders(prev => {
             const rawFolders = prev as unknown;
             if (!Array.isArray(rawFolders)) return prev;
-            const normalized = normalizeFolders(rawFolders);
-            if (normalized.length < rawFolders.length) return prev;
+            const validRawFolders = rawFolders.filter(isRecord) as Folder[];
+            const normalized = normalizeFolders(validRawFolders);
+            if (normalized.length < validRawFolders.length) return prev;
             return JSON.stringify(normalized) === JSON.stringify(prev) ? prev : normalized;
         });
         setSpaces(prev => {
@@ -247,10 +248,14 @@ const App: React.FC = () => {
                 style.id = styleId;
                 document.head.appendChild(style);
             }
-            style.innerHTML = `
+            const escapedFontUrl = customFont
+                .replace(/\\/g, '\\\\')
+                .replace(/'/g, "\\'")
+                .replace(/[\r\n]/g, '');
+            style.textContent = `
                 @font-face {
                     font-family: 'CustomFont';
-                    src: url('${customFont}');
+                    src: url('${escapedFontUrl}');
                     font-display: swap;
                 }
                 html, body, button, input, textarea, div, span, h1, h2, h3, h4, h5, h6, p, a {
@@ -259,7 +264,7 @@ const App: React.FC = () => {
             `;
         } else {
             if (style) {
-                style.innerHTML = '';
+                style.textContent = '';
             }
         }
     }, [customFont]);
@@ -274,7 +279,7 @@ const App: React.FC = () => {
             document.body.classList.remove('deluxe-mode');
         }
         if (style) {
-            style.innerHTML = '';
+            style.textContent = '';
         }
     }, [isDeluxe]);
 
@@ -812,9 +817,18 @@ const App: React.FC = () => {
         setActivePage(Page.PROFILE);
     };
 
+    const safeAlbums = useMemo(
+        () => (Array.isArray(albums) ? albums.filter((album): album is Album => isRecord(album) && Array.isArray(album.images)) : []),
+        [albums]
+    );
+    const safeFolders = useMemo(
+        () => (Array.isArray(folders) ? folders.filter((folder): folder is Folder => isRecord(folder)) : []),
+        [folders]
+    );
+
     const allImages = useMemo(() => {
-        return albums.flatMap(album => album.images.map(normalizeMediaItem)).sort((a, b) => new Date(b.dateAdded).getTime() - new Date(a.dateAdded).getTime());
-    }, [albums]);
+        return safeAlbums.flatMap(album => album.images.map(normalizeMediaItem)).sort((a, b) => new Date(b.dateAdded).getTime() - new Date(a.dateAdded).getTime());
+    }, [safeAlbums]);
 
     const handleSelectAlbum = (albumId: string) => {
         setSelectedAlbumId(albumId);
@@ -850,7 +864,7 @@ const App: React.FC = () => {
                             setSearchModalOpen(true);
                         }}
                         allAlbums={albums}
-                        folders={folders}
+                        folders={safeFolders}
                         spaces={spaces}
                         onToast={triggerToast}
                     />;
@@ -860,7 +874,7 @@ const App: React.FC = () => {
         if (selectedSpace) {
             return <SpaceDetail
                         space={selectedSpace}
-                        albums={albums}
+                        albums={safeAlbums}
                         spaces={spaces}
                         onBack={() => setSelectedSpaceId(null)}
                         onAddImage={() => openAddImageModal(null, [selectedSpace.id])}
@@ -873,8 +887,8 @@ const App: React.FC = () => {
         switch (activePage) {
             case Page.ALBUMS:
                 return <AlbumList 
-                            albums={albums} 
-                            folders={folders}
+                            albums={safeAlbums} 
+                            folders={safeFolders}
                             onSelectAlbum={handleSelectAlbum} 
                             onAddAlbum={openAddAlbumModal} 
                             onAddFolder={() => setAddFolderModalOpen(true)}
@@ -893,7 +907,7 @@ const App: React.FC = () => {
                 return (
                     <Timeline
                         allImages={allImages}
-                        albums={albums}
+                        albums={safeAlbums}
                         onToast={triggerToast}
                         mediaFilter={globalMediaFilter}
                         onMediaFilterChange={setGlobalMediaFilter}
@@ -908,7 +922,7 @@ const App: React.FC = () => {
             case Page.SPACES:
                 return <SpaceOverview
                             spaces={spaces}
-                            albums={albums}
+                            albums={safeAlbums}
                             layout={spaceLayout}
                             onLayoutChange={setSpaceLayout}
                             onBack={closeSpaces}
@@ -934,7 +948,7 @@ const App: React.FC = () => {
                             setMode={setMode} 
                             data={albums} 
                             setData={setAlbums} 
-                            folders={folders}
+                            folders={safeFolders}
                             setFolders={setFolders}
                             spaces={spaces}
                             setSpaces={setSpaces}
@@ -962,8 +976,8 @@ const App: React.FC = () => {
             default:
                 return (
                     <AlbumList
-                        albums={albums}
-                        folders={folders}
+                        albums={safeAlbums}
+                        folders={safeFolders}
                         onSelectAlbum={handleSelectAlbum}
                         onAddAlbum={openAddAlbumModal}
                         onAddFolder={() => setAddFolderModalOpen(true)}
@@ -1010,7 +1024,7 @@ const App: React.FC = () => {
                 isOpen={isAddAlbumModalOpen}
                 onClose={() => setAddAlbumModalOpen(false)}
                 onAdd={handleAddAlbum}
-                folders={folders}
+                folders={safeFolders}
                 defaultFolderId={albumFolderForNew}
             />
             
@@ -1026,7 +1040,7 @@ const App: React.FC = () => {
                 onAdd={handleAddImage}
                 albumId={albumIdForNewImage}
                 lockAlbum={lockAlbumForNewImage}
-                albums={albums}
+                albums={safeAlbums}
                 spaces={spaces}
                 initialSpaceIds={spaceIdsForNewImage}
                 onAlbumChange={setAlbumIdForNewImage}
@@ -1039,7 +1053,7 @@ const App: React.FC = () => {
                 isOpen={isBatchImportModalOpen}
                 onClose={() => setBatchImportModalOpen(false)}
                 onBatchAdd={handleBatchAddImages}
-                albums={albums}
+                albums={safeAlbums}
                 spaces={spaces}
                 initialAlbumId={albumIdForNewImage}
                 initialSpaceIds={spaceIdsForNewImage}
@@ -1080,7 +1094,7 @@ const App: React.FC = () => {
                     setSearchModalOpen(false);
                     setSearchScopeAlbumId(null);
                 }}
-                albums={albums}
+                albums={safeAlbums}
                 scopeAlbumId={searchScopeAlbumId}
                 onSelectAlbum={(id) => {
                     setActivePage(Page.ALBUMS);

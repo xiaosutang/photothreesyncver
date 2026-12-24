@@ -48,9 +48,6 @@ export interface CloudSyncApi {
   conflict: SyncConflict | null;
   deviceId: string;
   lastPushResult: PushResultInfo | null;
-  register: (username: string, password: string) => Promise<boolean>;
-  login: (username: string, password: string) => Promise<boolean>;
-  logout: () => Promise<void>;
   pushNow: () => Promise<boolean>;
   checkCloud: (silent?: boolean) => Promise<void>;
   compareCloud: () => Promise<CloudCompareResult>;
@@ -657,142 +654,6 @@ export function useCloudSync(): CloudSyncApi {
     });
   }, [applyCloudData, applyMergedLeveling, authedFetch, doPush, doPushSnapshot, fetchLibrary, withBusy]);
 
-  const syncAfterLogin = useCallback(async (): Promise<void> => {
-    const res = await authedFetch('/api/sync/status');
-    if (!res.ok) throw await readError(res, '检查云端状态失败');
-    const st = await res.json() as CloudStatus;
-    setStatus(st);
-    setLastCheckedAt(new Date().toISOString());
-    const current = authRef.current;
-    if (!current) return;
-
-    if (st.revision === 0) {
-      if (hasLocalLibraryData()) {
-        const shouldUpload = window.confirm('云端还没有数据，是否将本机现有数据上传到云端？');
-        if (shouldUpload) {
-          updateMeta({ userId: current.user.id, baseRevision: 0, dirty: true, lastSyncedAt: null });
-          const snapshot = buildBackupSnapshot({ includeWebdav: true });
-          const result = await doPushSnapshot(snapshot, 0);
-          if (result === 'ok') setNotice('本机数据已上传到云端');
-        } else {
-          updateMeta({ userId: current.user.id, baseRevision: 0, dirty: false, lastSyncedAt: null });
-          setNotice('登录成功，云端暂无数据');
-        }
-      } else {
-        updateMeta({ userId: current.user.id, baseRevision: 0, dirty: false, lastSyncedAt: null });
-        setNotice('登录成功，云端暂无数据');
-      }
-      return;
-    }
-
-    const lib = await fetchLibrary();
-    if (hasLocalLibraryData()) {
-      const localSnapshot = buildBackupSnapshot({ includeWebdav: true });
-      setConflict({
-        serverRevision: lib.revision,
-        serverUpdatedAt: lib.updatedAt,
-        serverData: lib.data,
-        localData: {
-          ...localSnapshot,
-          levelingData: mergeLeveling(localSnapshot.levelingData, lib.data?.levelingData),
-        },
-        reason: 'login',
-      });
-    } else if (lib.data) {
-      const mergedLeveling = mergeLeveling(lib.data.levelingData, readLocalLeveling());
-      await applyCloudData(lib.revision, { ...lib.data, levelingData: mergedLeveling });
-    } else {
-      setNotice('云端版本存在但数据为空');
-    }
-  }, [applyCloudData, authedFetch, doPushSnapshot, fetchLibrary, updateMeta]);
-
-  const register = useCallback(async (username: string, password: string): Promise<boolean> => {
-    setLastError('');
-    setNotice('');
-    setConflict(null);
-    const result = await withBusy(async () => {
-      try {
-        const res = await apiFetch('/api/auth/register', {
-          method: 'POST',
-          body: JSON.stringify({ username, password, deviceId, deviceName: getDeviceName() }),
-        });
-        if (!res.ok) {
-          const error = await readError(res, '注册失败');
-          setLastError(error.message);
-          return false;
-        }
-        const body = await res.json() as { user: AuthUser; accessToken: string; refreshToken: string };
-        const next: AuthState = {
-          user: body.user,
-          accessToken: body.accessToken,
-          refreshToken: body.refreshToken,
-        };
-        updateAuth(next);
-        updateMeta({ userId: body.user.id, baseRevision: 0, dirty: false, lastSyncedAt: null });
-        setStatus({ revision: 0, updatedAt: null, updatedByDevice: null, hasData: false });
-        setNotice('注册成功！可以导入旧版 JSON 备份，或直接同步本机数据');
-        return true;
-      } catch (error) {
-        setLastError(getErrorMessage(error, '注册失败，请检查网络或服务地址'));
-        return false;
-      }
-    });
-    return result === true;
-  }, [deviceId, updateAuth, updateMeta, withBusy]);
-
-  const login = useCallback(async (username: string, password: string): Promise<boolean> => {
-    setLastError('');
-    setNotice('');
-    setConflict(null);
-    const result = await withBusy(async () => {
-      try {
-        const res = await apiFetch('/api/auth/login', {
-          method: 'POST',
-          body: JSON.stringify({ username, password, deviceId, deviceName: getDeviceName() }),
-        });
-        if (!res.ok) {
-          const error = await readError(res, '登录失败');
-          setLastError(error.message);
-          return false;
-        }
-        const body = await res.json() as { user: AuthUser; accessToken: string; refreshToken: string };
-        const next: AuthState = {
-          user: body.user,
-          accessToken: body.accessToken,
-          refreshToken: body.refreshToken,
-        };
-        updateAuth(next);
-        updateMeta({ userId: body.user.id, baseRevision: 0, dirty: false, lastSyncedAt: null });
-        await syncAfterLogin();
-        return true;
-      } catch (error) {
-        setLastError(getErrorMessage(error, '登录失败，请检查网络或服务地址'));
-        return false;
-      }
-    });
-    return result === true;
-  }, [deviceId, syncAfterLogin, updateAuth, updateMeta, withBusy]);
-
-  const logout = useCallback(async (): Promise<void> => {
-    const current = authRef.current;
-    if (current?.refreshToken) {
-      try {
-        await apiFetch('/api/auth/logout', {
-          method: 'POST',
-          body: JSON.stringify({ refreshToken: current.refreshToken }),
-        });
-      } catch {
-        // Local logout should still work when offline.
-      }
-    }
-    updateAuth(null);
-    updateMeta(null);
-    setStatus(null);
-    setConflict(null);
-    setNotice('已退出登录，本地数据仍保留');
-    setLastError('');
-  }, [updateAuth, updateMeta]);
-
   const importBackupAndPush = useCallback(async (raw: unknown): Promise<boolean> => {
     const current = authRef.current;
     if (!current) {
@@ -1007,9 +868,6 @@ export function useCloudSync(): CloudSyncApi {
     conflict,
     deviceId,
     lastPushResult,
-    register,
-    login,
-    logout,
     pushNow,
     checkCloud,
     compareCloud,

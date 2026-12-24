@@ -2,6 +2,12 @@ import React from 'react';
 import { toLocalDateKey } from './utils/date';
 import { STORAGE_KEYS } from './utils/backup';
 
+const SENSITIVE_RECOVERY_KEYS = new Set<string>([
+    STORAGE_KEYS.auth,
+    STORAGE_KEYS.accountSessions,
+    STORAGE_KEYS.webdavPassword,
+]);
+
 const RECOVERY_KEYS = Array.from(new Set([
     ...Object.values(STORAGE_KEYS),
     'gallery-data',
@@ -11,7 +17,7 @@ const RECOVERY_KEYS = Array.from(new Set([
     'gallery-profile',
     'gallery-leveling',
     'theme',
-])).filter((key) => key !== STORAGE_KEYS.webdavPassword);
+])).filter((key) => !SENSITIVE_RECOVERY_KEYS.has(key));
 
 interface ErrorBoundaryState {
     error: Error | null;
@@ -60,7 +66,13 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, Error
         if (!confirmed) return;
         const secondConfirmed = window.confirm('请再次确认：删除后只能从你之前导出的备份恢复。');
         if (!secondConfirmed) return;
-        RECOVERY_KEYS.forEach((key) => window.localStorage.removeItem(key));
+        const keysToRemove = new Set<string>(RECOVERY_KEYS);
+        for (let index = 0; index < window.localStorage.length; index += 1) {
+            const key = window.localStorage.key(index);
+            if (key && key.startsWith('gallery-')) keysToRemove.add(key);
+        }
+        keysToRemove.add('theme');
+        keysToRemove.forEach((key) => window.localStorage.removeItem(key));
         window.sessionStorage.removeItem(STORAGE_KEYS.webdavPassword);
         window.location.reload();
     };

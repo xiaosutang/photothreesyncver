@@ -108,12 +108,24 @@ const rememberAccount = (userId: string, username: string): void => {
   writeRememberedAccounts(accounts);
 };
 
-export const forgetRememberedAccount = (userId: string): void => {
-  writeRememberedAccounts(getRememberedAccounts().filter((account) => account.userId !== userId));
+export const forgetRememberedAccount = async (userId: string): Promise<void> => {
   const sessions = readSessions();
-  if (sessions[userId]) {
-    delete sessions[userId];
-    writeSessions(sessions);
+  const session = sessions[userId];
+  if (session?.refreshToken) {
+    try {
+      await apiFetch('/api/auth/logout', {
+        method: 'POST',
+        body: JSON.stringify({ refreshToken: session.refreshToken }),
+      });
+    } catch {
+      // Local removal should still work when offline.
+    }
+  }
+  writeRememberedAccounts(getRememberedAccounts().filter((account) => account.userId !== userId));
+  const latestSessions = readSessions();
+  if (latestSessions[userId]) {
+    delete latestSessions[userId];
+    writeSessions(latestSessions);
   }
 };
 

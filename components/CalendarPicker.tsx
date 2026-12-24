@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { ChevronIcon } from './icons/ChevronIcon';
-import { toLocalDateKey } from './utils/date';
+import { parseDateInput, toLocalDateKey } from './utils/date';
 
 interface CalendarPickerProps {
     dateStart?: string;
@@ -92,29 +92,15 @@ const CalendarPicker: React.FC<CalendarPickerProps> = ({
     };
 
     const handleInputSubmit = () => {
-        const trimmed = inputValue.trim();
-        if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-            const d = new Date(trimmed + 'T00:00:00');
-            if (!isNaN(d.getTime())) {
-                onSelect(trimmed);
-                setShowInput(false);
-                setInputValue('');
-                return;
+        const formatted = parseDateInput(inputValue);
+        if (formatted) {
+            onSelect(formatted);
+            if (mode === 'range' && editing === 'start' && onEditingChange) {
+                onEditingChange('end');
             }
-        }
-        const match = trimmed.match(/^(\d{4})[年/\-.](\d{1,2})[月/\-.]?(\d{1,2})?[日]?$/);
-        if (match) {
-            const y = match[1];
-            const m = String(Number(match[2])).padStart(2, '0');
-            const d = match[3] ? String(Number(match[3])).padStart(2, '0') : '01';
-            const formatted = `${y}-${m}-${d}`;
-            const date = new Date(formatted + 'T00:00:00');
-            if (!isNaN(date.getTime())) {
-                onSelect(formatted);
-                setShowInput(false);
-                setInputValue('');
-                return;
-            }
+            setShowInput(false);
+            setInputValue('');
+            return;
         }
         alert('请输入有效日期，格式如: 2026-04-15');
     };

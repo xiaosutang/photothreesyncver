@@ -23,6 +23,7 @@ import {
     DEFAULT_APPRECIATE_SHOW_TITLE,
 } from './utils/backup';
 import type { CloudSyncApi } from './hooks/useCloudSync';
+import { getApiBase } from './utils/cloud';
 import CloudSyncPanel from './CloudSyncPanel';
 
 interface SettingsProps {
@@ -203,7 +204,8 @@ const Settings: React.FC<SettingsProps> = ({
         if (!proxy) return targetUrl;
 
         if (proxy.startsWith('/')) {
-            return `${window.location.origin}${proxy}?url=${encodeURIComponent(targetUrl)}`;
+            const base = getApiBase() || window.location.origin;
+            return `${base}${proxy}?url=${encodeURIComponent(targetUrl)}`;
         }
 
         if (proxy.includes('?')) {

@@ -95,8 +95,8 @@ const AccountPanel: React.FC<AccountPanelProps> = ({ cloud }) => {
     await logoutCurrentAccount();
   };
 
-  const handleForget = (userId: string) => {
-    forgetRememberedAccount(userId);
+  const handleForget = async (userId: string) => {
+    await forgetRememberedAccount(userId);
     setAccounts(getRememberedAccounts());
   };
 
@@ -172,7 +172,7 @@ const AccountPanel: React.FC<AccountPanelProps> = ({ cloud }) => {
                     {!active && (
                       <button
                         type="button"
-                        onClick={() => handleForget(account.userId)}
+                        onClick={() => { void handleForget(account.userId); }}
                         className="ui-icon-btn !h-7 !w-7"
                         title="从列表移除"
                         aria-label={`移除 ${account.username}`}

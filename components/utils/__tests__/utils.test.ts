@@ -8,6 +8,7 @@ import { calculateCheckinStreaks } from '../streaks';
 import { DEFAULT_SPACES, mergeDefaultSpaces } from '../spaces';
 import { getTrashRemainingDays, purgeExpiredTrash } from '../trash';
 import { getAccountSyncMetaKey } from '../backup';
+import { parseDateInput } from '../date';
 import { resolveSyncBaseline, type SyncMeta } from '../cloud';
 import { isPrivateHost, matchesAllowedHost, validateProxyTarget } from '../../../functions/api/proxy';
 
@@ -189,6 +190,17 @@ describe('account sync metadata', () => {
             baseRevision: 5,
             dirty: false,
         });
+    });
+});
+
+describe('date input parsing', () => {
+    it('rejects rolled-over invalid dates and normalizes valid formats', () => {
+        expect(parseDateInput('2026-02-31')).toBeNull();
+        expect(parseDateInput('2026-13-01')).toBeNull();
+        expect(parseDateInput('2026-02-28')).toBe('2026-02-28');
+        expect(parseDateInput('2026/2/8')).toBe('2026-02-08');
+        expect(parseDateInput('2026年4月15日')).toBe('2026-04-15');
+        expect(parseDateInput('not a date')).toBeNull();
     });
 });
 

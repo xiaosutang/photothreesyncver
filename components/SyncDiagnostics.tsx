@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { CloudSyncApi } from './hooks/useCloudSync';
 import { buildBackupSnapshot } from './utils/backup';
 import { formatSyncTime } from './utils/cloud';
@@ -45,6 +45,16 @@ const SyncDiagnostics: React.FC<SyncDiagnosticsProps> = ({ cloud }) => {
   const [compareError, setCompareError] = useState('');
   const [comparison, setComparison] = useState<CloudCompareResult | null>(null);
   const [showOnlyDiff, setShowOnlyDiff] = useState(true);
+
+  useEffect(() => {
+    const bump = () => setRefreshKey((key) => key + 1);
+    window.addEventListener('gallery-local-change', bump);
+    window.addEventListener('storage', bump);
+    return () => {
+      window.removeEventListener('gallery-local-change', bump);
+      window.removeEventListener('storage', bump);
+    };
+  }, []);
 
   const localSummary = useMemo(
     () => summarizeSnapshot(buildBackupSnapshot({ includeWebdav: true })),
