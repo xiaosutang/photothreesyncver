@@ -146,35 +146,17 @@ struct SplashIntroView: View {
 
 private struct SplashCell: View {
     let url: String
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         Color.clear
             .overlay {
-                if let urlValue = URL(string: url), !url.isEmpty {
-                    AsyncImage(url: urlValue) { phase in
-                        switch phase {
-                        case .success(let image):
-                            image
-                                .resizable()
-                                .aspectRatio(contentMode: .fill)
-                        default:
-                            placeholder
-                        }
-                    }
-                } else {
-                    placeholder
+                GeometryReader { geometry in
+                    let target = max(geometry.size.width, geometry.size.height) * displayScale
+                    CachedImageView(url: url, contentMode: .fill, maxPixelSize: target, darkPlaceholder: true)
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             .clipped()
-    }
-
-    private var placeholder: some View {
-        ZStack {
-            Color.white.opacity(0.06)
-            Image(systemName: "sparkles")
-                .font(.title3)
-                .foregroundStyle(.white.opacity(0.65))
-        }
     }
 }

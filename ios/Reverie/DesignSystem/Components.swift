@@ -3,41 +3,106 @@ import SwiftUI
 struct RemoteImageView: View {
     let url: String
     var contentMode: ContentMode = .fill
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         Color.clear
             .overlay {
-                if let urlValue = URL(string: url), !url.isEmpty {
-                    AsyncImage(url: urlValue) { phase in
-                        switch phase {
-                        case .success(let image):
-                            image
-                                .resizable()
-                                .aspectRatio(contentMode: contentMode)
-                        case .failure:
-                            placeholder
-                        case .empty:
-                            ZStack {
-                                Color.gray.opacity(0.12)
-                                ProgressView()
-                            }
-                        @unknown default:
-                            placeholder
-                        }
-                    }
-                } else {
-                    placeholder
+                GeometryReader { geometry in
+                    let targetSize = max(geometry.size.width, geometry.size.height) * displayScale
+                    CachedImageView(url: url, contentMode: contentMode, maxPixelSize: targetSize)
                 }
             }
             .clipped()
     }
+}
 
-    private var placeholder: some View {
+struct CachedImageView: View {
+    let url: String
+    var contentMode: ContentMode = .fill
+    let maxPixelSize: CGFloat
+    var darkPlaceholder = false
+
+    @State private var image: UIImage?
+    @State private var loadedURL: String?
+    @State private var didFail = false
+
+    private var requestKey: String {
+        "\(url)|\(ImagePipeline.bucketSize(maxPixelSize))"
+    }
+
+    var body: some View {
         ZStack {
-            Color.gray.opacity(0.12)
-            Image(systemName: "photo")
-                .font(.title3)
-                .foregroundStyle(.secondary)
+            if url.isEmpty {
+                failedPlaceholder
+            } else if let image, loadedURL == url {
+                Image(uiImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: contentMode)
+            } else if didFail && loadedURL == url {
+                failedPlaceholder
+            } else {
+                loadingPlaceholder
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
+        .task(id: requestKey) {
+            await load()
+        }
+    }
+
+    private var loadingPlaceholder: some View {
+        ZStack {
+            if darkPlaceholder {
+                Color.white.opacity(0.06)
+                Image(systemName: "sparkles")
+                    .font(.title3)
+                    .foregroundStyle(.white.opacity(0.65))
+            } else {
+                Color.gray.opacity(0.12)
+                ProgressView()
+            }
+        }
+    }
+
+    private var failedPlaceholder: some View {
+        ZStack {
+            if darkPlaceholder {
+                Color.white.opacity(0.06)
+                Image(systemName: "sparkles")
+                    .font(.title3)
+                    .foregroundStyle(.white.opacity(0.65))
+            } else {
+                Color.gray.opacity(0.12)
+                Image(systemName: "photo")
+                    .font(.title3)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func load() async {
+        guard !url.isEmpty else { return }
+        if loadedURL != url {
+            loadedURL = url
+            image = nil
+            didFail = false
+        }
+        if let exact = ImagePipeline.shared.cachedImage(for: url, maxPixelSize: maxPixelSize) {
+            image = exact
+            return
+        }
+        if image == nil, let fallback = ImagePipeline.shared.bestCachedImage(for: url) {
+            image = fallback
+        }
+        let loaded = await ImagePipeline.shared.image(for: url, maxPixelSize: maxPixelSize)
+        guard !Task.isCancelled, loadedURL == url else { return }
+        if let loaded {
+            image = loaded
+            didFail = false
+        } else if image == nil {
+            didFail = true
         }
     }
 }
