@@ -11,6 +11,7 @@ struct ImageViewer: View {
     @State private var lastScale: CGFloat = 1
     @State private var rotation: Double = 0
     @State private var offset: CGSize = .zero
+    @State private var swipeOffset: CGSize = .zero
     @State private var showControls = true
 
     init(images: [MediaItem], initialIndex: Int) {
@@ -40,48 +41,79 @@ struct ImageViewer: View {
         ZStack {
             Color.black.ignoresSafeArea()
 
-            if let current {
-                if isVideo {
-                    VideoPlayer(player: AVPlayer(url: URL(string: current.url) ?? URL(fileURLWithPath: "")))
-                        .ignoresSafeArea()
-                        .id(current.id)
-                } else {
-                    RemoteImageView(url: current.url, contentMode: .fit)
-                        .scaleEffect(scale)
-                        .rotationEffect(.degrees(rotation))
-                        .offset(offset)
-                        .gesture(
-                            MagnificationGesture()
-                                .onChanged { value in
-                                    scale = min(5, max(1, lastScale * value))
-                                }
-                                .onEnded { _ in
-                                    lastScale = scale
-                                }
-                        )
-                        .simultaneousGesture(
-                            DragGesture()
-                                .onChanged { value in
-                                    if scale > 1 {
-                                        offset = value.translation
+            GeometryReader { geometry in
+                let size = geometry.size
+                ZStack {
+                    if let current {
+                        if isVideo {
+                            VideoPlayer(player: AVPlayer(url: URL(string: current.url) ?? URL(fileURLWithPath: "")))
+                                .id(current.id)
+                        } else {
+                            RemoteImageView(url: current.url, contentMode: .fit)
+                                .scaleEffect(scale)
+                                .rotationEffect(.degrees(rotation))
+                                .offset(x: offset.width + swipeOffset.width, y: offset.height + swipeOffset.height)
+                                .contentShape(Rectangle())
+                                .gesture(
+                                    MagnificationGesture()
+                                        .onChanged { value in
+                                            scale = min(5, max(1, lastScale * value))
+                                        }
+                                        .onEnded { _ in
+                                            if scale <= 1 {
+                                                scale = 1
+                                                lastScale = 1
+                                                offset = .zero
+                                            } else {
+                                                lastScale = scale
+                                            }
+                                        }
+                                )
+                                .simultaneousGesture(
+                                    DragGesture(minimumDistance: 10)
+                                        .onChanged { value in
+                                            if scale > 1 {
+                                                offset = value.translation
+                                            } else {
+                                                swipeOffset = value.translation
+                                            }
+                                        }
+                                        .onEnded { value in
+                                            if scale > 1 {
+                                                if scale <= 1 { offset = .zero }
+                                                return
+                                            }
+                                            let dx = value.translation.width
+                                            let dy = value.translation.height
+                                            if abs(dx) > 50 && abs(dy) < 80 {
+                                                if dx > 0 && hasPrev {
+                                                    goTo(currentIndex - 1)
+                                                } else if dx < 0 && hasNext {
+                                                    goTo(currentIndex + 1)
+                                                }
+                                            }
+                                            withAnimation(.easeOut(duration: 0.2)) {
+                                                swipeOffset = .zero
+                                            }
+                                        }
+                                )
+                                .onTapGesture(count: 2) {
+                                    withAnimation(.easeInOut(duration: 0.2)) {
+                                        scale = scale > 1 ? 1 : 2.5
+                                        lastScale = scale
+                                        offset = .zero
+                                        swipeOffset = .zero
                                     }
                                 }
-                                .onEnded { _ in
-                                    if scale <= 1 { offset = .zero }
+                                .onTapGesture {
+                                    showControls.toggle()
                                 }
-                        )
-                        .onTapGesture(count: 2) {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                scale = scale > 1 ? 1 : 2.5
-                                lastScale = scale
-                                offset = .zero
-                            }
                         }
-                        .onTapGesture {
-                            showControls.toggle()
-                        }
+                    }
                 }
+                .frame(width: size.width, height: size.height)
             }
+            .ignoresSafeArea()
 
             if showControls {
                 VStack {
@@ -186,11 +218,13 @@ struct ImageViewer: View {
             }
         }
         .statusBarHidden(true)
+        .persistentSystemOverlays(.hidden)
         .onChange(of: currentIndex) { _, _ in
             scale = 1
             lastScale = 1
             rotation = 0
             offset = .zero
+            swipeOffset = .zero
             showControls = true
         }
     }

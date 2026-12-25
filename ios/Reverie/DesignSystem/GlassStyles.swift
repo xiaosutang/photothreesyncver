@@ -39,7 +39,9 @@ struct GlassPrimaryButtonStyle: ButtonStyle {
             .padding(.horizontal, 20)
             .frame(maxWidth: .infinity)
             .glassEffect(.regular.tint(palette.primary), in: Capsule())
+            .contentShape(Rectangle())
             .opacity(configuration.isPressed ? 0.75 : 1)
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
     }
 }
 
@@ -52,7 +54,9 @@ struct GlassSecondaryButtonStyle: ButtonStyle {
             .padding(.horizontal, 16)
             .frame(maxWidth: .infinity)
             .glassEffect(.regular, in: Capsule())
+            .contentShape(Rectangle())
             .opacity(configuration.isPressed ? 0.75 : 1)
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
     }
 }
 
