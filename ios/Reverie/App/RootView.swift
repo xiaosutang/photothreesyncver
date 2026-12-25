@@ -9,17 +9,18 @@ struct RootView: View {
         ZStack {
             Group {
                 if app.identity.onboarded {
-                    MainTabView()
+                    if showSplash && app.library.introEnabled {
+                        SplashIntroView(onFinish: { showSplash = false })
+                            .transition(.opacity)
+                    } else {
+                        MainTabView()
+                            .transition(.opacity)
+                    }
                 } else {
                     WelcomeView()
                 }
             }
-
-            if app.identity.onboarded && showSplash && app.library.introEnabled {
-                SplashIntroView(onFinish: { showSplash = false })
-                    .transition(.opacity)
-                    .zIndex(10)
-            }
+            .animation(.easeInOut(duration: 0.25), value: showSplash)
 
             if let toast = app.library.toast {
                 VStack {

@@ -6,25 +6,21 @@ struct SplashIntroView: View {
     let onFinish: () -> Void
 
     @State private var finished = false
+    @State private var imageURLs: [String] = []
 
-    private var imageURLs: [String] {
-        let libraryImages = app.library.allImages.map(\.image.url).filter { !$0.isEmpty }
-        if !libraryImages.isEmpty {
-            return Array(libraryImages.shuffled().prefix(60))
-        }
-        return (0..<60).map { index in
-            "https://picsum.photos/seed/reverie-splash-\(index)/600/900"
-        }
-    }
+    private let rowCount = 6
+    private let rowSpacing: CGFloat = 6
+    private let cellSpacing: CGFloat = 6
 
     var body: some View {
         GeometryReader { geometry in
+            let size = geometry.size
             ZStack {
                 Color.black
                 if reduceMotion {
-                    staticGrid(size: geometry.size)
+                    staticGrid(size: size)
                 } else {
-                    movingGrid(size: geometry.size)
+                    movingGrid(size: size)
                 }
                 LinearGradient(
                     colors: [.black.opacity(0.55), .clear, .black.opacity(0.65)],
@@ -44,15 +40,32 @@ struct SplashIntroView: View {
                         .padding(.top, 8)
                 }
             }
-            .ignoresSafeArea()
+            .frame(width: size.width, height: size.height)
             .contentShape(Rectangle())
             .onTapGesture { finish() }
         }
+        .ignoresSafeArea()
+        .onAppear {
+            prepareImageURLsIfNeeded()
+        }
         .task {
+            prepareImageURLsIfNeeded()
             let duration = max(1, min(120, app.library.introDuration))
             try? await Task.sleep(for: .seconds(Double(duration)))
             await MainActor.run {
                 finish()
+            }
+        }
+    }
+
+    private func prepareImageURLsIfNeeded() {
+        guard imageURLs.isEmpty else { return }
+        let libraryImages = app.library.allImages.map(\.image.url).filter { !$0.isEmpty }
+        if !libraryImages.isEmpty {
+            imageURLs = Array(libraryImages.shuffled().prefix(60))
+        } else {
+            imageURLs = (0..<60).map { index in
+                "https://picsum.photos/seed/reverie-splash-\(index)/400/600"
             }
         }
     }
@@ -63,44 +76,70 @@ struct SplashIntroView: View {
         onFinish()
     }
 
+    private func rowHeight(for size: CGSize) -> CGFloat {
+        let available = max(0, size.height - rowSpacing * CGFloat(rowCount - 1))
+        return max(1, available / CGFloat(rowCount))
+    }
+
+    private func cellWidth(for size: CGSize) -> CGFloat {
+        max(96, size.width / 3.2)
+    }
+
+    private func cellCount(for size: CGSize, cellWidth: CGFloat) -> Int {
+        let period = cellWidth + cellSpacing
+        return Int(ceil(size.width / period)) + 2
+    }
+
+    private func url(at index: Int, urls: [String]) -> String {
+        guard !urls.isEmpty else { return "" }
+        return urls[index % urls.count]
+    }
+
     private func staticGrid(size: CGSize) -> some View {
-        let rowHeight = max(70, size.height / 6)
-        return VStack(spacing: 6) {
-            ForEach(0..<6, id: \.self) { row in
-                HStack(spacing: 6) {
-                    ForEach(0..<4, id: \.self) { column in
-                        let url = imageURLs[(row * 4 + column) % max(1, imageURLs.count)]
-                        SplashCell(url: url)
-                            .frame(width: size.width / 3.2, height: rowHeight)
+        let height = rowHeight(for: size)
+        let width = cellWidth(for: size)
+        let count = cellCount(for: size, cellWidth: width)
+        let urls = imageURLs
+        return VStack(spacing: rowSpacing) {
+            ForEach(0..<rowCount, id: \.self) { row in
+                HStack(spacing: cellSpacing) {
+                    ForEach(0..<count, id: \.self) { column in
+                        SplashCell(url: url(at: row * 8 + column, urls: urls))
+                            .frame(width: width, height: height)
                     }
                 }
+                .frame(width: size.width, height: height, alignment: .leading)
+                .clipped()
             }
         }
+        .frame(width: size.width, height: size.height, alignment: .center)
     }
 
     private func movingGrid(size: CGSize) -> some View {
-        let rowHeight = max(70, size.height / 6)
-        let cellWidth = max(96, size.width / 3.2)
-        return VStack(spacing: 6) {
-            ForEach(0..<6, id: \.self) { row in
-                SwiftUI.TimelineView(.animation) { context in
-                    let time = context.date.timeIntervalSinceReferenceDate
+        let height = rowHeight(for: size)
+        let width = cellWidth(for: size)
+        let period = width + cellSpacing
+        let count = cellCount(for: size, cellWidth: width)
+        let urls = imageURLs
+        return SwiftUI.TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+            let time = context.date.timeIntervalSinceReferenceDate
+            VStack(spacing: rowSpacing) {
+                ForEach(0..<rowCount, id: \.self) { row in
                     let speed = 18.0 + Double(row % 3) * 8.0
-                    let rowWidth = Double(cellWidth + 6) * 8
-                    let rawOffset = (time * speed).truncatingRemainder(dividingBy: rowWidth)
-                    let offset = row % 2 == 0 ? rawOffset : rowWidth - rawOffset
-                    HStack(spacing: 6) {
-                        ForEach(0..<8, id: \.self) { index in
-                            let url = imageURLs[(row * 8 + index) % max(1, imageURLs.count)]
-                            SplashCell(url: url)
-                                .frame(width: cellWidth, height: rowHeight)
+                    let rawOffset = (time * speed).truncatingRemainder(dividingBy: Double(period))
+                    let offset = row % 2 == 0 ? rawOffset : Double(period) - rawOffset
+                    HStack(spacing: cellSpacing) {
+                        ForEach(0..<count, id: \.self) { index in
+                            SplashCell(url: url(at: row * 8 + index, urls: urls))
+                                .frame(width: width, height: height)
                         }
                     }
+                    .frame(width: size.width, height: height, alignment: .leading)
                     .offset(x: -CGFloat(offset))
+                    .clipped()
                 }
-                .frame(height: rowHeight)
-                .clipped()
             }
+            .frame(width: size.width, height: size.height, alignment: .center)
         }
     }
 }
@@ -109,23 +148,33 @@ private struct SplashCell: View {
     let url: String
 
     var body: some View {
-        AsyncImage(url: URL(string: url)) { phase in
-            switch phase {
-            case .success(let image):
-                image
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .clipped()
-            default:
-                ZStack {
-                    Color.white.opacity(0.06)
-                    Image(systemName: "sparkles")
-                        .font(.title3)
-                        .foregroundStyle(.white.opacity(0.65))
+        Color.clear
+            .overlay {
+                if let urlValue = URL(string: url), !url.isEmpty {
+                    AsyncImage(url: urlValue) { phase in
+                        switch phase {
+                        case .success(let image):
+                            image
+                                .resizable()
+                                .aspectRatio(contentMode: .fill)
+                        default:
+                            placeholder
+                        }
+                    }
+                } else {
+                    placeholder
                 }
             }
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .clipped()
+    }
+
+    private var placeholder: some View {
+        ZStack {
+            Color.white.opacity(0.06)
+            Image(systemName: "sparkles")
+                .font(.title3)
+                .foregroundStyle(.white.opacity(0.65))
         }
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 }

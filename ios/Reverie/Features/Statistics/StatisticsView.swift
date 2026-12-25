@@ -16,11 +16,13 @@ struct StatisticsView: View {
     private var mediaCounts: (images: Int, videos: Int) {
         var images = 0
         var videos = 0
-        for ref in app.library.allImages {
-            if MediaFiltering.mediaType(ref.image) == "video" {
-                videos += 1
-            } else {
-                images += 1
+        for album in app.library.albums {
+            for image in album.images {
+                if MediaFiltering.mediaType(image) == "video" {
+                    videos += 1
+                } else {
+                    images += 1
+                }
             }
         }
         return (images, videos)
@@ -77,11 +79,12 @@ struct StatisticsView: View {
     }
 
     private var overviewSection: some View {
-        SectionCard("数据概览") {
+        let counts = mediaCounts
+        return SectionCard("数据概览") {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                 statTile("相册", "\(app.library.albums.count)", "rectangle.stack")
-                statTile("媒体", "\(app.library.allImages.count)", "photo.on.rectangle")
-                statTile("图片 / 视频", "\(mediaCounts.images) / \(mediaCounts.videos)", "play.rectangle")
+                statTile("媒体", "\(app.library.imageCount)", "photo.on.rectangle")
+                statTile("图片 / 视频", "\(counts.images) / \(counts.videos)", "play.rectangle")
                 statTile("文件夹", "\(app.library.folders.count)", "folder")
                 statTile("空间", "\(app.library.spaces.count)", "square.stack.3d.up")
                 statTile("回收站", "\(app.library.trash.count)", "trash")

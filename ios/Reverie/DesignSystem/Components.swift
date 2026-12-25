@@ -5,27 +5,31 @@ struct RemoteImageView: View {
     var contentMode: ContentMode = .fill
 
     var body: some View {
-        if let urlValue = URL(string: url), !url.isEmpty {
-            AsyncImage(url: urlValue) { phase in
-                switch phase {
-                case .success(let image):
-                    image
-                        .resizable()
-                        .aspectRatio(contentMode: contentMode)
-                case .failure:
-                    placeholder
-                case .empty:
-                    ZStack {
-                        Color.gray.opacity(0.12)
-                        ProgressView()
+        Color.clear
+            .overlay {
+                if let urlValue = URL(string: url), !url.isEmpty {
+                    AsyncImage(url: urlValue) { phase in
+                        switch phase {
+                        case .success(let image):
+                            image
+                                .resizable()
+                                .aspectRatio(contentMode: contentMode)
+                        case .failure:
+                            placeholder
+                        case .empty:
+                            ZStack {
+                                Color.gray.opacity(0.12)
+                                ProgressView()
+                            }
+                        @unknown default:
+                            placeholder
+                        }
                     }
-                @unknown default:
+                } else {
                     placeholder
                 }
             }
-        } else {
-            placeholder
-        }
+            .clipped()
     }
 
     private var placeholder: some View {
@@ -43,20 +47,21 @@ struct MediaThumbnail: View {
     var cornerRadius: CGFloat = 14
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
-            RemoteImageView(url: image.url)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .clipped()
-            if MediaFiltering.mediaType(image) == "video" {
-                Image(systemName: "play.fill")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(.white)
-                    .padding(6)
-                    .background(.black.opacity(0.55), in: Circle())
-                    .padding(6)
+        Color.clear
+            .overlay {
+                ZStack(alignment: .topTrailing) {
+                    RemoteImageView(url: image.url)
+                    if MediaFiltering.mediaType(image) == "video" {
+                        Image(systemName: "play.fill")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.white)
+                            .padding(6)
+                            .background(.black.opacity(0.55), in: Circle())
+                            .padding(6)
+                    }
+                }
             }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
     }
 }
 

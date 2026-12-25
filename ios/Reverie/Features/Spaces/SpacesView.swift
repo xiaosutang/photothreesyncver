@@ -67,19 +67,12 @@ struct SpaceCard: View {
     @Environment(AppState.self) private var app
     let space: SpaceItem
 
-    private var imageCount: Int {
-        app.library.allImages.filter { ($0.image.spaceIds ?? []).contains(space.id) }.count
-    }
-
-    private var coverURL: String? {
-        if let coverUrl = space.coverUrl, !coverUrl.isEmpty { return coverUrl }
-        return app.library.allImages.first(where: { ($0.image.spaceIds ?? []).contains(space.id) })?.image.url
-    }
-
     var body: some View {
+        let refs = app.library.images(inSpace: space.id)
+        let cover = (space.coverUrl?.isEmpty == false ? space.coverUrl : nil) ?? refs.first?.image.url
         HStack(spacing: 12) {
             Group {
-                if let coverURL {
+                if let coverURL = cover, !coverURL.isEmpty {
                     RemoteImageView(url: coverURL)
                 } else {
                     ZStack {
@@ -102,7 +95,7 @@ struct SpaceCard: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                 }
-                Text("\(imageCount) 项媒体")
+                Text("\(refs.count) 项媒体")
                     .font(.caption)
                     .foregroundStyle(.tertiary)
             }
@@ -199,13 +192,10 @@ struct SpaceDetailView: View {
         app.library.spaces.first(where: { $0.id == spaceId })
     }
 
-    private var refs: [AlbumImageRef] {
-        app.library.allImages.filter { ($0.image.spaceIds ?? []).contains(spaceId) }
-    }
-
     var body: some View {
         Group {
             if let space {
+                let refs = app.library.images(inSpace: spaceId)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         VStack(alignment: .leading, spacing: 6) {
@@ -252,7 +242,7 @@ struct SpaceDetailView: View {
                                         }
                                         .contextMenu {
                                             Button("从空间移除", role: .destructive) {
-                                                app.library.removeImageFromSpace(spaceId: spaceId, albumId: ref.album.id, imageId: ref.image.id)
+                                                app.library.removeImageFromSpace(spaceId: spaceId, albumId: ref.albumId, imageId: ref.image.id)
                                             }
                                             Button("复制链接") {
                                                 UIPasteboard.general.string = ref.image.url

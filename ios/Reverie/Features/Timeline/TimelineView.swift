@@ -17,16 +17,19 @@ struct TimelineView: View {
         return MediaFiltering.apply(all, filter: filter).sorted { $0.dateAdded > $1.dateAdded }
     }
 
-    private var grouped: [(key: String, images: [MediaItem])] {
-        Dictionary(grouping: filtered, by: { DateUtils.toLocalDateKey($0.dateAdded) })
+    private func grouped(from items: [MediaItem]) -> [(key: String, images: [MediaItem])] {
+        Dictionary(grouping: items, by: { DateUtils.toLocalDateKey($0.dateAdded) })
             .map { (key: $0.key, images: $0.value.sorted { $0.dateAdded > $1.dateAdded }) }
             .sorted { $0.key > $1.key }
     }
 
     var body: some View {
+        let items = filtered
+        let groups = grouped(from: items)
+        let gridColumns = Array(repeating: GridItem(.flexible(), spacing: 6), count: max(2, effectiveGridSize))
         NavigationStack {
             ScrollView {
-                if filtered.isEmpty {
+                if items.isEmpty {
                     VStack(spacing: 10) {
                         Image(systemName: "clock.arrow.circlepath")
                             .font(.system(size: 40))
@@ -40,8 +43,8 @@ struct TimelineView: View {
                     .padding(.top, 120)
                 } else {
                     LazyVStack(alignment: .leading, spacing: 16) {
-                        ForEach(grouped.indices, id: \.self) { index in
-                            let group = grouped[index]
+                        ForEach(groups.indices, id: \.self) { index in
+                            let group = groups[index]
                             VStack(alignment: .leading, spacing: 8) {
                                 HStack {
                                     Text(group.key)
@@ -53,16 +56,14 @@ struct TimelineView: View {
                                         .foregroundStyle(.tertiary)
                                 }
                                 .padding(.horizontal, 4)
-                                let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: max(2, effectiveGridSize))
-                                LazyVGrid(columns: columns, spacing: 6) {
+                                LazyVGrid(columns: gridColumns, spacing: 6) {
                                     ForEach(group.images) { image in
                                         MediaThumbnail(image: image, cornerRadius: 10)
                                             .aspectRatio(1, contentMode: .fit)
                                             .contentShape(Rectangle())
                                             .onTapGesture {
-                                                let ordered = filtered
-                                                viewerImages = ordered
-                                                viewerIndex = ordered.firstIndex(where: { $0.id == image.id })
+                                                viewerImages = items
+                                                viewerIndex = items.firstIndex(where: { $0.id == image.id })
                                             }
                                     }
                                 }

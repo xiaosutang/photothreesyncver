@@ -3,9 +3,9 @@ import Observation
 import CoreText
 
 struct AlbumImageRef: Identifiable, Equatable, Sendable {
-    var album: Album
+    var albumId: String
     var image: MediaItem
-    var id: String { "\(album.id)-\(image.id)" }
+    var id: String { "\(albumId)-\(image.id)" }
 }
 
 @MainActor
@@ -63,8 +63,16 @@ final class LibraryStore {
 
     var allImages: [AlbumImageRef] {
         albums.flatMap { album in
-            album.images.map { AlbumImageRef(album: album, image: $0) }
+            album.images.map { AlbumImageRef(albumId: album.id, image: $0) }
         }
+    }
+
+    var imageCount: Int {
+        albums.reduce(0) { $0 + $1.images.count }
+    }
+
+    func images(inSpace spaceId: String) -> [AlbumImageRef] {
+        allImages.filter { ($0.image.spaceIds ?? []).contains(spaceId) }
     }
 
     var todayCheckedIn: Bool {

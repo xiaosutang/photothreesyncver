@@ -221,6 +221,7 @@ struct AlbumCard: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10)
         .glassCard(cornerRadius: 20)
     }
