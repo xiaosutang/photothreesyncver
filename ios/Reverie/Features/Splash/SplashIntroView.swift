@@ -118,28 +118,86 @@ struct SplashIntroView: View {
     private func movingGrid(size: CGSize) -> some View {
         let height = rowHeight(for: size)
         let width = cellWidth(for: size)
-        let period = width + cellSpacing
-        let count = cellCount(for: size, cellWidth: width)
         let urls = imageURLs
-        return SwiftUI.TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
-            let time = context.date.timeIntervalSinceReferenceDate
-            VStack(spacing: rowSpacing) {
-                ForEach(0..<rowCount, id: \.self) { row in
-                    let speed = 18.0 + Double(row % 3) * 8.0
-                    let rawOffset = (time * speed).truncatingRemainder(dividingBy: Double(period))
-                    let offset = row % 2 == 0 ? rawOffset : Double(period) - rawOffset
-                    HStack(spacing: cellSpacing) {
-                        ForEach(0..<count, id: \.self) { index in
-                            SplashCell(url: url(at: row * 8 + index, urls: urls))
-                                .frame(width: width, height: height)
-                        }
-                    }
-                    .frame(width: size.width, height: height, alignment: .leading)
-                    .offset(x: -CGFloat(offset))
-                    .clipped()
-                }
+        return VStack(spacing: rowSpacing) {
+            ForEach(0..<rowCount, id: \.self) { row in
+                SplashRow(
+                    urls: urls,
+                    row: row,
+                    width: size.width,
+                    height: height,
+                    cellWidth: width,
+                    cellSpacing: cellSpacing,
+                    speed: 18.0 + Double(row % 3) * 8.0,
+                    reverse: row % 2 != 0
+                )
+                .frame(width: size.width, height: height)
+                .clipped()
+                .id("\(Int(size.width))-\(row)")
             }
-            .frame(width: size.width, height: size.height, alignment: .center)
+        }
+        .frame(width: size.width, height: size.height, alignment: .center)
+    }
+}
+
+private struct SplashRow: View {
+    let urls: [String]
+    let row: Int
+    let width: CGFloat
+    let height: CGFloat
+    let cellWidth: CGFloat
+    let cellSpacing: CGFloat
+    let speed: Double
+    let reverse: Bool
+
+    @State private var offset: CGFloat
+    @State private var didStart = false
+
+    init(
+        urls: [String],
+        row: Int,
+        width: CGFloat,
+        height: CGFloat,
+        cellWidth: CGFloat,
+        cellSpacing: CGFloat,
+        speed: Double,
+        reverse: Bool
+    ) {
+        self.urls = urls
+        self.row = row
+        self.width = width
+        self.height = height
+        self.cellWidth = cellWidth
+        self.cellSpacing = cellSpacing
+        self.speed = speed
+        self.reverse = reverse
+        let period = cellWidth + cellSpacing
+        let count = Int(ceil(width / period)) + 2
+        let rowWidth = period * CGFloat(count)
+        _offset = State(initialValue: reverse ? -rowWidth : 0)
+    }
+
+    var body: some View {
+        let period = cellWidth + cellSpacing
+        let count = Int(ceil(width / period)) + 2
+        let rowWidth = period * CGFloat(count)
+        HStack(spacing: cellSpacing) {
+            ForEach(0..<(count * 2), id: \.self) { index in
+                let patternIndex = index % count
+                let url = urls.isEmpty ? "" : urls[(row * 8 + patternIndex) % urls.count]
+                SplashCell(url: url)
+                    .frame(width: cellWidth, height: height)
+            }
+        }
+        .frame(width: width, height: height, alignment: .leading)
+        .offset(x: offset)
+        .onAppear {
+            guard !didStart else { return }
+            didStart = true
+            let duration = max(0.1, Double(rowWidth) / max(1, speed))
+            withAnimation(.linear(duration: duration).repeatForever(autoreverses: false)) {
+                offset = reverse ? 0 : -rowWidth
+            }
         }
     }
 }

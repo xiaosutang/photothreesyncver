@@ -5,6 +5,7 @@ struct AboutView: View {
 
     private let changelog: [(date: String, items: [String])] = [
         ("2026-12-25", [
+            "已优化开屏动画，降低开屏时的发热和卡顿。",
             "已优化全屏看图左右滑动，改为类似 iOS 相册的分页滑动，不再有弹跳感。",
             "已修复隐藏图片信息后左右滑动又自动显示的问题，隐藏状态会保持。",
             "已优化图片加载与缓存：缩略图按显示尺寸加载，浏览相册和时间线更流畅。",
@@ -63,7 +64,7 @@ struct AboutView: View {
                     SectionCard("关于") {
                         Text("时光集 · Reverie")
                             .font(.headline)
-                        Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "3.0.0")")
+                        Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "3.1.0")")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
