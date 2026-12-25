@@ -198,20 +198,23 @@ struct AlbumCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Group {
+            ZStack {
                 if let coverURL {
-                    RemoteImageView(url: coverURL)
+                    RemoteImageView(url: coverURL, contentMode: .fill)
+                        .blur(radius: 16)
+                        .scaleEffect(1.15)
+                        .opacity(0.55)
+                    RemoteImageView(url: coverURL, contentMode: .fit)
                 } else {
-                    ZStack {
-                        Color.gray.opacity(0.12)
-                        Image(systemName: "photo")
-                            .font(.title2)
-                            .foregroundStyle(.secondary)
-                    }
+                    Color.gray.opacity(0.12)
+                    Image(systemName: "photo")
+                        .font(.title2)
+                        .foregroundStyle(.secondary)
                 }
             }
             .frame(maxWidth: .infinity)
-            .aspectRatio(shape == .square ? 1 : 0.82, contentMode: .fit)
+            .aspectRatio(shape == .square ? 1 : 4.0 / 3.0, contentMode: .fit)
+            .clipped()
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
 
             Text(album.name)

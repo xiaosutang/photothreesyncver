@@ -9,7 +9,8 @@ struct AlbumDetailView: View {
     @State private var reverseOrder = false
     @State private var filter = MediaFilterState.default
     @State private var showFilter = false
-    @State private var visibleCount = 30
+    @State private var visibleCount = 15
+    private let pageSize = 15
     @State private var selectionMode = false
     @State private var selectedIds = Set<String>()
     @State private var showAddImage = false
@@ -61,6 +62,12 @@ struct AlbumDetailView: View {
         }
         .navigationTitle(album?.name ?? "相册")
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: filter) { _, _ in
+            visibleCount = pageSize
+        }
+        .onChange(of: reverseOrder) { _, _ in
+            visibleCount = pageSize
+        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
@@ -194,15 +201,15 @@ struct AlbumDetailView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 48)
                 } else if effectiveMode == "timeline" {
-                    timelineContent
+                    timelineContent(images: visibleImages)
                 } else {
                     gridContent(images: visibleImages)
-                    if filteredImages.count > visibleCount {
-                        Button("加载更多（剩余 \(filteredImages.count - visibleCount) 项）") {
-                            visibleCount += 30
-                        }
-                        .buttonStyle(GlassSecondaryButtonStyle())
+                }
+                if filteredImages.count > visibleCount {
+                    Button("加载更多（剩余 \(filteredImages.count - visibleCount) 项）") {
+                        visibleCount += pageSize
                     }
+                    .buttonStyle(GlassSecondaryButtonStyle())
                 }
             }
             .padding(.horizontal, 12)
@@ -216,19 +223,19 @@ struct AlbumDetailView: View {
         }
     }
 
-    private var timelineContent: some View {
-        let grouped = Dictionary(grouping: filteredImages, by: { DateUtils.toLocalDateKey($0.dateAdded) })
+    private func timelineContent(images: [MediaItem]) -> some View {
+        let grouped = Dictionary(grouping: images, by: { DateUtils.toLocalDateKey($0.dateAdded) })
             .sorted { $0.key > $1.key }
         return VStack(alignment: .leading, spacing: 16) {
             ForEach(grouped.indices, id: \.self) { index in
                 let date = grouped[index].key
-                let images = grouped[index].value
+                let groupImages = grouped[index].value
                 VStack(alignment: .leading, spacing: 8) {
                     Text(date)
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 4)
-                    gridContent(images: images)
+                    gridContent(images: groupImages)
                 }
             }
         }

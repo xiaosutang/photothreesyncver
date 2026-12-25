@@ -7,6 +7,9 @@ struct TimelineView: View {
     @State private var showFilter = false
     @State private var viewerImages: [MediaItem] = []
     @State private var viewerIndex: Int?
+    @State private var visibleCount = 30
+
+    private let pageSize = 30
 
     private var effectiveGridSize: Int {
         gridSize ?? app.library.gridSize
@@ -25,7 +28,8 @@ struct TimelineView: View {
 
     var body: some View {
         let items = filtered
-        let groups = grouped(from: items)
+        let visibleItems = Array(items.prefix(visibleCount))
+        let groups = grouped(from: visibleItems)
         let gridColumns = Array(repeating: GridItem(.flexible(), spacing: 6), count: max(2, effectiveGridSize))
         NavigationStack {
             ScrollView {
@@ -69,6 +73,14 @@ struct TimelineView: View {
                                 }
                             }
                         }
+                        if visibleCount < items.count {
+                            Button("加载更多（剩余 \(items.count - visibleCount) 项）") {
+                                visibleCount += pageSize
+                            }
+                            .buttonStyle(GlassSecondaryButtonStyle())
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, 4)
+                        }
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 12)
@@ -76,6 +88,9 @@ struct TimelineView: View {
             }
             .navigationTitle("时间线")
             .screenBackground()
+            .onChange(of: filter) { _, _ in
+                visibleCount = pageSize
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {

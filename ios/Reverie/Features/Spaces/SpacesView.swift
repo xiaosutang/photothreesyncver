@@ -187,6 +187,8 @@ struct SpaceDetailView: View {
     @State private var viewerImages: [MediaItem] = []
     @State private var viewerIndex: Int?
     @State private var showDeleteConfirm = false
+    @State private var visibleCount = 24
+    private let pageSize = 24
 
     private var space: SpaceItem? {
         app.library.spaces.first(where: { $0.id == spaceId })
@@ -196,6 +198,7 @@ struct SpaceDetailView: View {
         Group {
             if let space {
                 let refs = app.library.images(inSpace: spaceId)
+                let visibleRefs = Array(refs.prefix(visibleCount))
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         VStack(alignment: .leading, spacing: 6) {
@@ -231,7 +234,7 @@ struct SpaceDetailView: View {
                         } else {
                             let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: max(2, app.library.gridSize))
                             LazyVGrid(columns: columns, spacing: 6) {
-                                ForEach(refs) { ref in
+                                ForEach(visibleRefs) { ref in
                                     MediaThumbnail(image: ref.image, cornerRadius: 10)
                                         .aspectRatio(1, contentMode: .fit)
                                         .contentShape(Rectangle())
@@ -250,6 +253,14 @@ struct SpaceDetailView: View {
                                             }
                                         }
                                 }
+                            }
+                            if visibleCount < refs.count {
+                                Button("加载更多（剩余 \(refs.count - visibleCount) 项）") {
+                                    visibleCount += pageSize
+                                }
+                                .buttonStyle(GlassSecondaryButtonStyle())
+                                .frame(maxWidth: .infinity)
+                                .padding(.top, 4)
                             }
                         }
                     }
