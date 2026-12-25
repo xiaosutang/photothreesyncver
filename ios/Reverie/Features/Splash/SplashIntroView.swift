@@ -83,7 +83,7 @@ struct SplashIntroView: View {
         let cellWidth = max(96, size.width / 3.2)
         return VStack(spacing: 6) {
             ForEach(0..<6, id: \.self) { row in
-                TimelineView(.animation) { context in
+                SwiftUI.TimelineView(.animation) { context in
                     let time = context.date.timeIntervalSinceReferenceDate
                     let speed = 18.0 + Double(row % 3) * 8.0
                     let rowWidth = Double(cellWidth + 6) * 8

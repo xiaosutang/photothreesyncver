@@ -154,7 +154,7 @@ struct CloudSyncPanelView: View {
             SectionCard("最近同步结果") {
                 Text(result.message)
                     .font(.footnote)
-                    .foregroundStyle(result.ok ? .secondary : .red)
+                    .foregroundStyle(result.ok ? Color.secondary : Color.red)
                 Text(CloudSupport.formatSyncTime(result.at))
                     .font(.caption2)
                     .foregroundStyle(.tertiary)

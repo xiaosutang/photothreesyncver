@@ -151,8 +151,8 @@ enum StorageKeys {
         .appreciateDuration, .appreciateCount, .appreciateShowTitle,
     ]
 
-    static func isSyncableKey(_ key: String, accountUserId: String?) -> Bool {
-        syncableKeyNames.contains { key(for: $0, accountUserId: accountUserId) == key }
+    static func isSyncableKey(_ keyName: String, accountUserId: String?) -> Bool {
+        syncableKeyNames.contains { key(for: $0, accountUserId: accountUserId) == keyName }
     }
 }
 

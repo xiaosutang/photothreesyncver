@@ -147,19 +147,42 @@ struct StatisticsView: View {
         }
     }
 
-    private var checkinCalendarSection: some View {
-        SectionCard("签到日历") {
-            let calendar = Calendar.current
-            let today = Date()
-            let monthComponents = calendar.dateComponents([.year, .month], from: today)
-            let firstDay = calendar.date(from: monthComponents) ?? today
-            let dayRange = calendar.range(of: .day, in: .month, for: firstDay) ?? 1..<1
-            let leading = (calendar.component(.weekday, from: firstDay) - 1 + 7) % 7
-            let checkSet = Set(app.library.leveling.checkInHistory)
-            let formatter = DateFormatter()
-            formatter.locale = Locale(identifier: "en_US_POSIX")
-            formatter.dateFormat = "yyyy-MM-dd"
+    private struct CheckinMonthData {
+        let leading: Int
+        let days: [Int]
+        let year: Int
+        let month: Int
+        let checkSet: Set<String>
+        let formatter: DateFormatter
+        let calendar: Calendar
+        let today: Date
+    }
 
+    private var checkinMonth: CheckinMonthData {
+        let calendar = Calendar.current
+        let today = Date()
+        let monthComponents = calendar.dateComponents([.year, .month], from: today)
+        let firstDay = calendar.date(from: monthComponents) ?? today
+        let dayRange = calendar.range(of: .day, in: .month, for: firstDay) ?? 1..<1
+        let leading = (calendar.component(.weekday, from: firstDay) - 1 + 7) % 7
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return CheckinMonthData(
+            leading: leading,
+            days: Array(dayRange),
+            year: monthComponents.year ?? 2026,
+            month: monthComponents.month ?? 1,
+            checkSet: Set(app.library.leveling.checkInHistory),
+            formatter: formatter,
+            calendar: calendar,
+            today: today
+        )
+    }
+
+    private var checkinCalendarSection: some View {
+        let data = checkinMonth
+        return SectionCard("签到日历") {
             VStack(spacing: 8) {
                 HStack {
                     ForEach(["日", "一", "二", "三", "四", "五", "六"], id: \.self) { weekday in
@@ -170,18 +193,18 @@ struct StatisticsView: View {
                     }
                 }
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 6) {
-                    ForEach(0..<leading, id: \.self) { _ in
+                    ForEach(0..<data.leading, id: \.self) { _ in
                         Color.clear.frame(height: 30)
                     }
-                    ForEach(Array(dayRange), id: \.self) { day in
-                        let components = DateComponents(year: monthComponents.year, month: monthComponents.month, day: day)
-                        let date = calendar.date(from: components) ?? today
-                        let key = formatter.string(from: date)
-                        let checked = checkSet.contains(key)
-                        let isToday = calendar.isDate(date, inSameDayAs: today)
+                    ForEach(data.days, id: \.self) { day in
+                        let components = DateComponents(year: data.year, month: data.month, day: day)
+                        let date = data.calendar.date(from: components) ?? data.today
+                        let key = data.formatter.string(from: date)
+                        let checked = data.checkSet.contains(key)
+                        let isToday = data.calendar.isDate(date, inSameDayAs: data.today)
                         Text("\(day)")
                             .font(.caption.weight(checked ? .bold : .regular))
-                            .foregroundStyle(checked ? .white : .primary)
+                            .foregroundStyle(checked ? Color.white : Color.primary)
                             .frame(maxWidth: .infinity)
                             .frame(height: 30)
                             .background(

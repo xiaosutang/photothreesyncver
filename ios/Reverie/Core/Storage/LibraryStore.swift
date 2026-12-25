@@ -744,7 +744,8 @@ final class LibraryStore {
                 var error: Unmanaged<CFError>?
                 let registered = CTFontManagerRegisterFontsForURL(tempURL as CFURL, .process, &error)
                 if registered {
-                    if let descriptors = CTFontManagerCreateFontDescriptorsFromData(data as CFData) as NSArray? as? [CTFontDescriptor],
+                    if let cfDescriptors = CTFontManagerCreateFontDescriptorsFromData(data as CFData),
+                       let descriptors = (cfDescriptors as NSArray) as? [CTFontDescriptor],
                        let first = descriptors.first,
                        let name = CTFontDescriptorCopyAttribute(first, kCTFontNameAttribute) as? String {
                         self.registeredFontName = name

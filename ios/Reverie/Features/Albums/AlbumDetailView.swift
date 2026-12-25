@@ -222,7 +222,7 @@ struct AlbumDetailView: View {
         return VStack(alignment: .leading, spacing: 16) {
             ForEach(grouped.indices, id: \.self) { index in
                 let date = grouped[index].key
-                let images = grouped[index].images
+                let images = grouped[index].value
                 VStack(alignment: .leading, spacing: 8) {
                     Text(date)
                         .font(.footnote.weight(.semibold))
