@@ -75,10 +75,11 @@ enum Normalization {
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
 
-        let spaceIds: [String] = Array(Set((object["spaceIds"]?.arrayValue ?? [])
+        let spaceIds: [String] = Set((object["spaceIds"]?.arrayValue ?? [])
             .compactMap { $0.stringValue }
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }))
+            .filter { !$0.isEmpty })
+            .sorted()
 
         return MediaItem(
             id: {
@@ -239,7 +240,7 @@ enum Normalization {
 
         return LevelingData(
             totalXp: max(0, Int(toFiniteNumber(object["totalXp"], fallback: Double(fallback.totalXp)))),
-            checkInHistory: Array(Set(rawHistory)),
+            checkInHistory: Array(Set(rawHistory)).sorted(),
             lastLoginDate: object["lastLoginDate"]?.stringValue ?? fallback.lastLoginDate,
             dailyXpGained: max(0, Int(toFiniteNumber(object["dailyXpGained"], fallback: Double(fallback.dailyXpGained)))),
             xpHistory: xpHistory

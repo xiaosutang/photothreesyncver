@@ -9,6 +9,8 @@ struct SyncConflictView: View {
             ScrollView {
                 VStack(spacing: 16) {
                     if let conflict = app.sync.conflict {
+                        let diffs = SyncDiagnostics.compare(local: conflict.localData, cloud: conflict.serverData)
+                            .filter { $0.status == "different" }
                         SectionCard("冲突说明") {
                             Text(conflictTitle(conflict))
                                 .font(.subheadline)
@@ -26,6 +28,34 @@ struct SyncConflictView: View {
 
                         SectionCard("云端数据") {
                             summaryView(cloudSummary(conflict))
+                        }
+
+                        SectionCard("差异字段") {
+                            if diffs.isEmpty {
+                                Text("未发现字段差异")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            } else {
+                                VStack(alignment: .leading, spacing: 10) {
+                                    ForEach(diffs) { field in
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            Text(field.label)
+                                                .font(.footnote.weight(.semibold))
+                                            Text("本机：\(field.localValue)")
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                            Text("云端：\(field.cloudValue)")
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                            if let hint = field.hint, !hint.isEmpty {
+                                                Text(hint)
+                                                    .font(.caption)
+                                                    .foregroundStyle(.orange)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
 
                         VStack(spacing: 10) {

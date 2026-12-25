@@ -48,7 +48,7 @@ export const normalizeImage = (input: unknown, index: number): Image | null => {
                 .filter((id): id is string => typeof id === 'string')
                 .map((id) => id.trim())
                 .filter(Boolean)
-        ))
+        )).sort()
         : [];
 
     return {
@@ -207,7 +207,7 @@ export const normalizeLeveling = (input: unknown, fallback: LevelingData): Level
 
     return {
         totalXp: Math.max(0, toFiniteNumber(input.totalXp, fallback.totalXp)),
-        checkInHistory: Array.from(new Set(rawHistory)),
+        checkInHistory: Array.from(new Set(rawHistory)).sort(),
         lastLoginDate: typeof input.lastLoginDate === 'string' ? input.lastLoginDate : fallback.lastLoginDate,
         dailyXpGained: Math.max(0, toFiniteNumber(input.dailyXpGained, fallback.dailyXpGained)),
         xpHistory: Array.isArray(input.xpHistory) ? normalizeXpHistory(input.xpHistory) : fallback.xpHistory,

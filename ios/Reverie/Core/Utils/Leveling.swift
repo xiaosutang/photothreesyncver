@@ -12,7 +12,7 @@ enum Leveling {
     static func sanitize(_ input: LevelingData?) -> LevelingData {
         guard let input else { return .default }
         let totalXp = max(0, input.totalXp)
-        let checkInHistory = Array(Set(input.checkInHistory))
+        let checkInHistory = Array(Set(input.checkInHistory)).sorted()
         let xpHistory = input.xpHistory
         let dailyXpGained = max(0, input.dailyXpGained)
         return LevelingData(

@@ -13,7 +13,7 @@ const sanitizeLeveling = (input: LevelingData | null | undefined): LevelingData 
     if (!input || typeof input !== 'object') return { ...EMPTY_LEVELING };
     const totalXp = typeof input.totalXp === 'number' && Number.isFinite(input.totalXp) ? Math.max(0, input.totalXp) : 0;
     const checkInHistory = Array.isArray(input.checkInHistory)
-        ? Array.from(new Set(input.checkInHistory.filter((date): date is string => typeof date === 'string')))
+        ? Array.from(new Set(input.checkInHistory.filter((date): date is string => typeof date === 'string'))).sort()
         : [];
     const xpHistory = Array.isArray(input.xpHistory)
         ? input.xpHistory.filter((entry): entry is XpHistoryEntry =>
